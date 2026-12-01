@@ -1,0 +1,98 @@
+(() => {
+    const title = document.querySelector('#module-title');
+    const description = document.querySelector('#module-description');
+    const heading = document.querySelector('#module-heading');
+    const body = document.querySelector('#module-body');
+    const content = document.querySelector('#content');
+    const status = document.querySelector('#route-status');
+    const navigation = document.querySelector('.navigation');
+    let routeRequest = 0;
+
+    function element(tag, className, text) {
+        const node = document.createElement(tag);
+        if (className) node.className = className;
+        if (text) node.textContent = text;
+        return node;
+    }
+
+    function renderDashboard(data) {
+        if (data.bookYear) body.append(element('p', 'book-year', 'Tahun buku ' + data.bookYear));
+        body.append(element('h2', 'section-heading', 'Modul Anda'));
+        const cards = element('div', 'module-grid');
+        data.links.forEach(module => {
+            const card = element('a', 'module-card');
+            card.href = '#' + module.id;
+            const icon = element('i', 'fa-solid fa-' + module.icon);
+            icon.setAttribute('aria-hidden', 'true');
+            card.append(icon, element('strong', '', module.title), element('span', '', module.description));
+            cards.append(card);
+        });
+        body.append(cards);
+    }
+
+    async function loadModule() {
+        const request = ++routeRequest;
+        const key = location.hash.slice(1);
+        content.setAttribute('aria-busy', 'true');
+        status.textContent = '';
+        body.replaceChildren();
+        heading.classList.remove('module-heading-inline');
+        description.textContent = 'Memuat halaman…';
+        try {
+            const response = await fetch('api.php?module=' + encodeURIComponent(key), { cache: 'no-store' });
+            if (request !== routeRequest) return;
+            if (response.status === 401) {
+                location.replace('login.php');
+                return;
+            }
+            const payload = await response.json();
+            if (request !== routeRequest) return;
+            if (!response.ok) throw new Error(payload.error);
+            const data = payload.data;
+            title.textContent = data.title;
+            description.textContent = data.description;
+            heading.classList.toggle('module-heading-inline', data.id === 'pembelian');
+            document.title = data.title + ' · SIAK-KOP';
+            document.querySelectorAll('[data-module]').forEach(link => {
+                if (link.dataset.module === data.id) link.setAttribute('aria-current', 'page');
+                else link.removeAttribute('aria-current');
+            });
+            if (data.id === 'dashboard') {
+                renderDashboard(data);
+            } else if (data.id === 'master') {
+                renderMasterData(body, data.sections);
+            } else if (data.id === 'users') {
+                renderUsers(body);
+            } else if (data.id === 'pembelian') {
+                renderPurchaseOrders(body);
+            } else if (data.id === 'pos') {
+                renderPos(body);
+            } else {
+                const panel = element('section', 'module-panel');
+                panel.append(element('h2', '', 'Modul belum tersedia'));
+                body.append(panel);
+            }
+            status.textContent = data.title + ' dimuat.';
+        } catch (error) {
+            if (request !== routeRequest) return;
+            heading.classList.remove('module-heading-inline');
+            title.textContent = 'Halaman tidak dapat dibuka';
+            description.textContent = error instanceof SyntaxError || error instanceof TypeError
+                ? 'Periksa koneksi ke server, lalu coba lagi.' : error.message;
+            const retry = element('button', 'secondary', 'Coba lagi');
+            retry.addEventListener('click', loadModule);
+            body.append(retry);
+            document.querySelectorAll('[aria-current]').forEach(link => link.removeAttribute('aria-current'));
+            status.textContent = description.textContent;
+        } finally {
+            if (request === routeRequest) content.setAttribute('aria-busy', 'false');
+        }
+    }
+
+    if (matchMedia('(max-width: 820px)').matches) navigation.open = false;
+    window.addEventListener('hashchange', () => {
+        if (matchMedia('(max-width: 820px)').matches) navigation.open = false;
+        loadModule();
+    });
+    loadModule();
+})();

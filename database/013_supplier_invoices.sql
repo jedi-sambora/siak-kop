@@ -1,0 +1,23 @@
+CREATE TABLE IF NOT EXISTS supplier_invoices (
+    order_id BIGINT UNSIGNED PRIMARY KEY,
+    document_number VARCHAR(32) NOT NULL UNIQUE,
+    supplier_code VARCHAR(24) NOT NULL,
+    supplier_invoice_number VARCHAR(80) NOT NULL,
+    invoice_date DATE NOT NULL,
+    tax_invoice_number VARCHAR(80) NULL,
+    payment_days SMALLINT UNSIGNED NOT NULL,
+    due_date DATE NOT NULL,
+    receipt_dpp DECIMAL(20,2) NOT NULL,
+    return_dpp DECIMAL(20,2) NOT NULL,
+    net_dpp DECIMAL(20,2) NOT NULL,
+    ppn DECIMAL(20,2) NOT NULL,
+    total DECIMAL(20,2) NOT NULL,
+    journal_id BIGINT UNSIGNED NOT NULL UNIQUE,
+    recorded_by INT UNSIGNED NOT NULL,
+    UNIQUE (supplier_code, supplier_invoice_number),
+    FOREIGN KEY (order_id) REFERENCES goods_receipts(order_id),
+    FOREIGN KEY (supplier_code) REFERENCES suppliers(code),
+    FOREIGN KEY (journal_id) REFERENCES journal_entries(id),
+    FOREIGN KEY (recorded_by) REFERENCES `user`(id_user),
+    CHECK (return_dpp >= 0 AND net_dpp >= 0 AND ppn >= 0 AND total = net_dpp + ppn)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

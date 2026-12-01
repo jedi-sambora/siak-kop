@@ -1,0 +1,10 @@
+CREATE TABLE IF NOT EXISTS suppliers (
+    code VARCHAR(24) PRIMARY KEY,
+    name VARCHAR(160) NOT NULL,
+    npwp VARCHAR(32) NOT NULL,
+    pkp_status VARCHAR(7) NOT NULL,
+    payment_days SMALLINT UNSIGNED NOT NULL,
+    address VARCHAR(240) NOT NULL,
+    contact VARCHAR(160) NOT NULL,
+    revision INT UNSIGNED NOT NULL DEFAULT 1
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

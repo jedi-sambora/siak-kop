@@ -1,0 +1,186 @@
+SIAK-KOP | Tahap 1
+
+1. Gunakan PHP dengan mysqli/mysqlnd dan database db_siak yang sudah
+   memiliki tabel user dan m_menu. Jalankan migrasi tabel pendukung:
+
+     mysql -u root -p db_siak < database/001_foundation.sql
+     mysql -u root -p db_siak < database/002_seed.sql
+
+2. Atur variabel lingkungan berikut untuk proses PHP web dan CLI.
+
+     SIAK_DB_HOST       default localhost
+     SIAK_DB_PORT       default 3306
+     SIAK_DB_SOCKET     opsional untuk koneksi Unix
+     SIAK_DB_NAME       default db_siak
+     SIAK_DB_USER       default root
+     SIAK_DB_PASSWORD   kata sandi akun database aplikasi
+
+   Atur variabel di konfigurasi server yang dapat diakses PHP. Jangan
+   menyimpan kredensial di direktori publik.
+
+3. Masuk dengan akun yang sudah ada di tabel user. Role admin dipetakan ke
+   Accounting. Role operator mendapat akses Dashboard saja. Jika perlu
+   menambah akun, jalankan dari shell Bash dengan konfigurasi database di atas.
+
+     read -rs -p 'Kata sandi admin: ' siak_password
+     printf '\n'
+     printf '%s\n' "$siak_password" | php bin/create-user.php admin_baru 'Administrator' ACCOUNTING
+     unset siak_password
+
+   Role lain: PAJAK, GUDANG_TOKO, KASIR_TOKO, TELLER_USP, PENGAWAS.
+   Menu SPA menggunakan kode 01–10 di m_menu. Atur nama, ikon, urutan,
+   dan status menu dari tabel tersebut. Hak akses tiap kode ada di config/modules.php.
+
+4. Arahkan DocumentRoot atau Alias Apache untuk SIAK-KOP ke public/.
+   Batasi akses web ke direktori public/ dan izinkan PATH_INFO untuk PHP
+   agar ikon lokal dapat dimuat. Nonaktifkan directory listing. Gunakan
+   HTTPS di LAN agar cookie sesi dapat memakai atribut Secure.
+   Untuk uji lokal saja, dari akar proyek:
+
+     php -S 127.0.0.1:8080 -t public
+
+   Buka alamat aplikasi di browser. Setelah masuk, klik Master Data untuk
+   melihat tab COA. Barang menjadi bagian kelima setelah COA, Supplier,
+   Anggota, dan Customer.
+
+Tahap 2 | COA dan saldo awal
+
+   Untuk instalasi baru, jalankan database/003_coa.sql setelah migrasi
+   Tahap 1. Tetapkan SIAK_DB_PASSWORD pada proses CLI sebelum mengimpor.
+   Jalankan dengan PHP yang memiliki mysqli, zip, dan dom:
+
+     mysql -u root -p db_siak < database/003_coa.sql
+     php8.2 bin/import-coa.php note/KertasKerja.xlsx 2026
+
+   Importer membaca kolom A–H dari sheet 2_Master_COA. Jalankan ulang
+   dengan file yang sama untuk verifikasi. Impor dibatalkan bila isi
+   berbeda dari data yang sudah tersimpan.
+
+   Saldo awal merupakan draf per tahun buku. Buku Besar belum menerima
+   posting dari tab ini. Cocokkan total debit dan kredit dengan dokumen
+   sumber sebelum saldo awal dipakai untuk membukukan transaksi.
+
+Tahap 2 | Master Supplier
+
+   Untuk instalasi baru, siapkan tabel dan impor pemasok dari sheet
+   3_Master_Entitas menggunakan konfigurasi database yang sama:
+
+     mysql -u root -p db_siak < database/004_suppliers.sql
+     php8.2 bin/import-suppliers.php note/KertasKerja.xlsx
+
+   Impor ulang melewati baris identik dan membatalkan transaksi bila
+   data pemasok sudah diubah. Tarif PPN membaca app_settings untuk
+   supplier PKP. Kolom hutang terbuka memakai nilai invoice aktif
+   dari modul Pembelian setelah migrasi 013.
+
+Tahap 2 | Master Anggota dan Status Keanggotaan
+
+   Untuk instalasi baru, siapkan kedua tabel dan impor anggota dari sheet
+   3_Master_Entitas menggunakan konfigurasi database yang sama:
+
+     mysql -u root -p db_siak < database/005_members.sql
+     php8.2 bin/import-members.php note/KertasKerja.xlsx
+
+   Buka Master > Anggota > Kelola Status Keanggotaan untuk mengelola
+   status. Anggota menyimpan kd_sts sebagai referensi. Saldo dan mutasi
+   anggota akan berasal dari modul USP.
+
+Tahap 2 | Master Customer
+
+   Setelah migrasi Master Anggota, jalankan:
+
+     mysql -u root -p db_siak < database/006_customers.sql
+
+   Migrasi membuat customer umum bawaan CUST-000. Buka Master Data >
+   Customer untuk tambah atau edit customer. Pendaftaran dari anggota
+   tersedia bagi pengguna yang juga memiliki akses ke Master Anggota.
+   Piutang terbuka akan berasal dari transaksi toko.
+
+Tahap 2 | Kelola Pengguna dan Hak Akses
+
+   Untuk mengaktifkan pengelolaan akun dan hak akses per fitur:
+
+     mysql -u root -p db_siak < database/007_user_access.sql
+     mysql -u root -p db_siak < database/008_deleted_users.sql
+
+   Akses awal fitur mengikuti peran lama. Pada migrasi pertama, akun
+   dengan role lama admin mendapat menu Kelola Pengguna. Hak ini
+   memberi kewenangan mengatur akun lain, termasuk pemberian hak akses.
+   Dashboard tersedia untuk seluruh akun aktif. Akun baru hanya
+   mendapat akses fitur yang dipilih pada formulir.
+
+Tahap 2 | Master Barang
+
+   Siapkan tabel barang:
+
+     mysql -u root -p db_siak < database/009_items.sql
+     mysql -u root -p db_siak < database/010_item_units.sql
+
+   Buka Master Data > Barang dengan hak akses Master Data — Barang.
+   Barang dapat dinonaktifkan dari form edit. SKU bersifat tetap
+   setelah dibuat agar dapat digunakan sebagai referensi transaksi.
+   Kelola Satuan mengatur kode dan nama yang muncul di dropdown
+   Kode satuan. Migrasi 010 membawa satuan barang lama ke master.
+
+Tahap 3 | Pembelian Toko — PO Draft
+
+   Setelah migrasi Supplier, Barang, dan Satuan:
+
+     mysql -u root -p db_siak < database/011_purchase_orders.sql
+
+   Buka Pembelian Toko dengan hak akses yang sesuai. Isi supplier,
+   tanggal, dan minimal satu barang aktif. Nomor PO dibuat saat simpan
+   dengan format PO-YYYYMM-0001. Urutan dimulai ulang setiap bulan.
+   DPP dan estimasi PPN dihitung dari rincian barang dan status PKP
+   supplier. Draf tidak membukukan jurnal ataupun menambah stok.
+   Akun dengan role admin dapat membatalkan PO selama masih draf.
+   Nomor dan riwayat PO tetap tersimpan dengan status Dibatalkan.
+
+Tahap 3 | Pembelian Toko — BAPB
+
+   Setelah migrasi COA dan PO:
+
+     mysql -u root -p db_siak < database/012_goods_receipts.sql
+
+   Dari daftar PO, Accounting atau Gudang Toko dapat memilih Terima barang
+   untuk memasukkan Qty Terima sesuai barang yang datang. Qty PO tetap
+   tercatat. Sistem membuat satu BAPB per PO dan mencatat stok serta DPP
+   dari Qty Terima. Tanggal penerimaan harus berada
+   pada tahun buku aktif dan tidak boleh mendahului tanggal PO. BAPB
+   diberi nomor BAPB-YYYYMM-NNNN saat disimpan, berurutan per bulan
+   tanggal penerimaan. Nomornya tampil di daftar PO dan detail BAPB.
+   BAPB mencatat mutasi stok dan membukukan debit Persediaan 110017 serta
+   kredit GR/IR 210040, kemudian mengubah status PO menjadi Barang diterima.
+
+Tahap 3 | Pembelian Toko — Invoice, e-Faktur, dan Retur
+
+     mysql -u root -p db_siak < database/013_supplier_invoices.sql
+
+   Accounting atau Admin Pajak dapat mencatat invoice dari PO yang
+   sudah diterima. Masukkan nomor dan tanggal invoice, nomor e-Faktur
+   untuk supplier PKP, serta total pada invoice supplier. Qty retur
+   tidak boleh melebihi Qty Terima. Sistem mencocokkan total dengan
+   rincian BAPB dan retur, menghitung jatuh tempo dari termin supplier,
+   mencatat mutasi retur dan jurnal, lalu mengubah status ke Difakturkan.
+
+Tahap 3 | Pembelian Toko — Pelunasan Utang Supplier
+
+     mysql -u root -p db_siak < database/014_supplier_payments.sql
+
+   Accounting memilih Lunasi pada invoice berstatus Difakturkan, lalu
+   mengisi tanggal dan akun pembayar. Akun yang tersedia adalah Kas Toko
+   110009 dan akun bank 110001–110007 yang tersedia di Master COA.
+   Pelunasan memakai total invoice, mencatat debit Utang Usaha 210039
+   dan kredit akun pembayar, lalu mengubah status menjadi Lunas.
+   Tagihan nihil ditutup tanpa mutasi kas atau jurnal pelunasan.
+
+Tahap 4 | Kasir POS Toko
+
+     mysql -u root -p db_siak < database/015_pos.sql
+
+   Buka Kasir POS dengan hak akses yang sesuai. Pilih customer,
+   jenis penjualan, metode bayar, dan isi harga sebelum PPN untuk
+   barang aktif dengan stok dari BAPB. Sistem memvalidasi stok
+   dan sisa limit kredit sebelum menulis jurnal, mutasi stok,
+   piutang terbuka, atau antrean settlement QRIS. HPP memakai 80%
+   dari DPP mengikuti spesifikasi proyek.

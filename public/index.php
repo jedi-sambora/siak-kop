@@ -1,0 +1,77 @@
+<?php
+require dirname(__DIR__) . '/config/bootstrap.php';
+web_session();
+try {
+    $user = current_user();
+    if ($user) {
+        $modules = require dirname(__DIR__) . '/config/modules.php';
+    }
+} catch (Exception $error) {
+    http_response_code(503);
+    exit('Layanan SIAK-KOP sedang tidak tersedia.');
+}
+if (!$user) {
+    header('Location: login.php', true, 303);
+    exit;
+}
+?>
+<!doctype html>
+<html lang="id">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>SIAK-KOP</title>
+    <link rel="stylesheet" href="asset.php/fa/css/all.min.css">
+    <?php if (feature_allows($user, 'users.manage') || (isset($modules['pembelian']) && module_allows($user, 'pembelian', $modules))): ?>
+        <link rel="stylesheet" href="asset.php/kendo/styles/kendo.common.min.css">
+        <link rel="stylesheet" href="asset.php/kendo/styles/kendo.default.min.css">
+    <?php endif; ?>
+    <link rel="stylesheet" href="app.css?v=<?= (int) filemtime(__DIR__ . '/app.css') ?>">
+    <script src="coa.js" defer></script>
+    <script src="suppliers.js" defer></script>
+    <script src="members.js" defer></script>
+    <script src="customers.js" defer></script>
+    <script src="items.js" defer></script>
+    <script src="purchase-orders.js" defer></script>
+    <script src="pos.js" defer></script>
+    <script src="users.js" defer></script>
+    <script src="app.js?v=<?= (int) filemtime(__DIR__ . '/app.js') ?>" defer></script>
+</head>
+<body class="workspace">
+    <aside class="sidebar">
+        <a class="brand" href="index.php"><span class="brand-icon"><i class="fa-solid fa-building-columns" aria-hidden="true"></i></span><span>SIAK-KOP</span></a>
+        <details class="navigation" open>
+            <summary>Menu modul</summary>
+            <nav aria-label="Modul koperasi">
+                <?php foreach ($modules as $key => $module): ?>
+                    <?php if (module_allows($user, $key, $modules)): ?>
+                        <a href="#<?= e($key) ?>" data-module="<?= e($key) ?>"><i class="fa-solid fa-<?= e($module[1]) ?>" aria-hidden="true"></i><?= e($module[0]) ?></a>
+                    <?php endif; ?>
+                <?php endforeach; ?>
+            </nav>
+        </details>
+        <div class="sidebar-footer"><i class="fa-solid fa-network-wired" aria-hidden="true"></i> Intranet koperasi</div>
+    </aside>
+    <div class="workspace-main">
+        <header class="topbar">
+            <div class="organization">Kopkar Domusindo Perdana</div>
+            <div class="account">
+                <div><strong><?= e($user['display_name']) ?></strong><span><?= e($user['role_label']) ?></span></div>
+                <form action="logout.php" method="post">
+                    <input type="hidden" name="csrf" value="<?= e($_SESSION['csrf']) ?>">
+                    <button class="secondary" type="submit">Keluar</button>
+                </form>
+            </div>
+        </header>
+        <main class="content" id="content" aria-busy="true">
+            <header id="module-heading">
+                <h1 id="module-title">Beranda</h1>
+                <p class="muted" id="module-description">Memuat halaman…</p>
+            </header>
+            <div id="module-body"></div>
+            <p id="route-status" class="sr-only" role="status"></p>
+            <noscript>Aktifkan JavaScript untuk membuka modul.</noscript>
+        </main>
+    </div>
+</body>
+</html>

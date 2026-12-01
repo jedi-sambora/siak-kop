@@ -1,0 +1,158 @@
+# PRODUCT REQUIREMENTS DOCUMENT (PRD)
+
+## SIAK-KOP ERP OFFLINE — SISTEM AKUNTANSI & OPERASIONAL TERINTEGRASI
+
+**Entitas:** Koperasi Karyawan (KOPKAR) Domusindo Perdana
+
+**Versi Dokumen:** 1.0 (Berdasarkan *Kertas Kerja ERP Akuntansi Terintegrasi COA 2026-v4*)
+
+**Lingkungan Operasi:** Jaringan Lokal (LAN / Intranet) — 100% *Offline* tanpa koneksi internet
+
+---
+
+### 1. Tujuan & Ringkasan Produk
+
+SIAK-KOP ERP Offline adalah aplikasi web internal berbasis jaringan lokal untuk mengintegrasikan operasional **Unit Toko**, **Unit Simpan Pinjam (USP)**, dan **Unit Pusat** ke dalam satu Buku Besar (*General Ledger / Single Source of Truth*) dengan **114 akun COA 2026**.
+
+Sistem ini menggantikan alur kerja manual berbasis *spreadsheet* terpisah dengan validasi transaksi otomatis, pemisahan pajak penjualan PKP (**Hutang PPN**) dan Non-PKP (**Hutang Ppn Digunggung**), pencatatan HPP otomatis, pengelolaan antrean *settlement* QRIS & ayat silang antar unit, serta pelaporan keuangan *real-time*.
+
+---
+
+### 2. Arsitektur & Stack Teknologi (Offline LAN)
+
+Seluruh *library* aset *frontend* dan *backend* disimpan secara lokal di server intranet (tidak memakai CDN atau API eksternal):
+
+* **Backend:** PHP (kompatibel PHP 5.6 / 7.4 / 8.x) dengan struktur modular per fitur.
+* **Database:** MySQL / MariaDB menggunakan *storage engine* `InnoDB` untuk menjamin integritas transaksi (*ACID*) dan *foreign key*.
+* **Database Layer:** **ADOdb** (`adodb5`) menggunakan koneksi `mysqli`, *prepared/parameterized queries*, serta kontrol transaksi `$db->StartTrans()` dan `$db->CompleteTrans()` / `$db->FailTrans()`.
+* **UI Framework:** **Kendo UI** (bundle lokal: CSS & JS) untuk `TabStrip`, `Grid`, `ComboBox`/`DropDownList`, `DatePicker`, `NumericTextBox`, `Window`, `Notification`, dan `Chart`.
+* **Ikonografi:** **Font Awesome** (bundle lokal CSS & *webfonts*) untuk seluruh ikon menu, tombol aksi, dan status badge.
+
+---
+
+### 3. Peran Pengguna & Hak Akses (RBAC)
+
+* **Super Admin / Accounting:** Akses penuh ke seluruh modul, termasuk Master Data Terpadu, Jurnal Umum/Penyesuaian, Settlement QRIS & Ayat Silang, Tutup Buku, dan seluruh Laporan Keuangan.
+* **Admin Pajak:** Verifikasi faktur & e-Faktur pembelian (3-Way Matching), monitoring PPN Masukan, Hutang PPN (PKP), Hutang PPN Digunggung, dan PPh Pasal 4(2).
+* **Admin / Gudang Toko:** Mengelola Master Supplier/Customer di modul Master Data, input PO, input BAPB (penerimaan barang), dan retur pembelian.
+* **Kasir Toko:** Input transaksi Kasir POS (Umum, OMI, Non-OMI), pelunasan hutang supplier, dan penagihan piutang toko.
+* **Admin / Teller USP:** Mengelola Master Anggota di modul Master Data, setoran simpanan, pencairan & angsuran pinjaman, serta pembagian bunga simpanan.
+* **Ketua / Pengawas:** Akses baca (*read-only*) ke Dashboard KPI Eksekutif, Neraca Saldo, Laporan SHU & Neraca Konsolidasi, serta Aging Schedule AR/AP.
+
+---
+
+### 4. Spesifikasi Modul & Fitur Utama
+
+#### 4.1 Modul Master Data Terpadu (Single Page dengan Kendo TabStrip)
+
+Seluruh data master dikelola dalam satu halaman terpadu menggunakan komponen **`kendoTabStrip`** yang terbagi menjadi **4 Tab**:
+
+* **Tab 1 — Master COA (114 Akun 2026)**
+* Menampilkan daftar 114 akun COA 2026 dalam `kendoGrid` dengan pencarian cepat, filter `Kategori` (`ASET`, `KEWAJIBAN`, `EKUITAS`, `PENDAPATAN`, `BEBAN`) dan `Unit Default` (`PUSAT`, `UNIT TOKO`, `UNIT USP`), serta tombol tambah/edit akun dan saldo awal.
+* Menampilkan `Kode COA`, `Nama Akun`, `Kategori`, `Sub-Kategori`, `Unit Default`, `Saldo Normal` (`D`/`K`), `Saldo Awal (D)`, `Saldo Awal (K)`, dan `Saldo Akhir Netto`.
+* Akun yang sudah memiliki mutasi di Buku Besar tidak boleh dihapus.
+
+
+* **Tab 2 — Master Supplier / Vendor (Unit Toko)**
+* Mengelola data pemasok barang unit toko melalui `kendoGrid` dan form modal `kendoWindow`.
+* Kolom: `Kode Supplier`, `Nama Supplier / PT`, `NPWP`, `Status PKP` (`PKP` / `NON-PKP`), `Tarif PPN` (otomatis `11%` jika PKP, `0%` jika Non-PKP), `Termin TOP` (hari), `Alamat / Kota`, `PIC Kontak`, dan `Total Hutang Terbuka` (otomatis dari PO berstatus `INVOICED`).
+
+
+* **Tab 3 — Master Anggota Koperasi (Unit USP)**
+* Mengelola data anggota koperasi dengan status `Anggota Tetap` atau `Anggota Non-Tetap` dan `Plafond Maksimal` pinjaman.
+* Menampilkan saldo real-time `Simpanan Pokok` (`310054`), `Simpanan Wajib` (`310055`), `Simpanan Manasuka` (`210041`), dan `Sisa Pinjaman (Piutang SP)` (`110014`).
+* Menyediakan opsi sinkronisasi cepat untuk mendaftarkan anggota sebagai Customer Toko.
+
+
+* **Tab 4 — Master Customer Toko (PKP & Non-PKP)**
+* Mengelola pelanggan `Umum` (`CUST-000`), `Karyawan`, dan `Korporasi` beserta `Status PKP Lawan` (`PKP` / `NON-PKP`), `NPWP`, `Limit Kredit Toko`, `Termin TOP` (hari), `Metode Kredit Diizinkan` (`YA` / `TIDAK`), dan `Piutang Toko Terbuka`.
+* Pelanggan kategori `Umum` otomatis memiliki `Limit Kredit = 0` dan `Metode Kredit Diizinkan = TIDAK`.
+
+
+
+#### 4.2 Modul Pembelian Toko 5 Tahap (`4_Toko_SOP_Pembelian`)
+
+* Mendukung siklus dokumen: `DRAFT_PO` $\rightarrow$ `RECEIVED_GR` (BAPB) $\rightarrow$ `INVOICED` (Invoice & e-Faktur + Retur) $\rightarrow$ `PAID` (Pelunasan).
+* **Jurnal Otomatis:**
+* **BAPB (`RECEIVED_GR`):** Debit `110017` (Persediaan) / Kredit `210040` (Hutang Pembelian Belum Difakturkan GR/IR) sebesar nilai DPP.
+* **Invoice & Retur (`INVOICED`):** Debit `210040` (GR/IR) sebesar DPP awal; Kredit `110017` (Persediaan) sebesar retur DPP; Debit `110025` (PPN Masukan) sebesar 11% dari DPP netto jika supplier `PKP`; Kredit `210039` (Hutang usaha) sebesar total tagihan netto. Tanggal jatuh tempo dihitung otomatis dari `Tgl Invoice + Termin TOP`.
+* **Pelunasan (`PAID`):** Debit `210039` (Hutang usaha) / Kredit akun Kas atau Bank pembayar.
+
+
+
+#### 4.3 Modul Kasir POS Toko (`5_Toko_Kasir_POS`)
+
+* Mendukung 3 jenis penjualan: `Penjualan Umum` (`410056`), `Penjualan Non OMI` (`410057`), dan `Penjualan OMI` (`410058`).
+* Mendukung metode pembayaran: `TUNAI`, `BANK`, `QRIS`, dan `KREDIT`.
+* **Aturan Validasi & Pajak:**
+* Melarang penjualan `KREDIT` untuk pelanggan kategori `Umum` dan memblokir transaksi kredit yang melebihi sisa limit kredit customer.
+* Pajak 11% dari DPP dipisahkan otomatis: jika customer `PKP` masuk ke `210037` (**Hutang PPN**); jika customer `NON-PKP` masuk ke `210038` (**Hutang Ppn Digunggung**).
+* Akun debit otomatis: `110009` (`TUNAI`), `110001` (`BANK`), `110011` (`QRIS`), atau `110013` (`KREDIT`).
+
+
+* **Auto-HPP:** Setiap transaksi POS otomatis membukukan jurnal HPP sebesar `80%` dari DPP: Debit `410070` (Harga Pokok Penjualan) / Kredit `110017` (Persediaan). Jika metode `QRIS`, transaksi otomatis masuk ke antrean `Kas/Bank In Transit` (`PENDING`).
+
+#### 4.4 Modul Unit Simpan Pinjam / USP (`6_USP_Simpan_Pinjam`)
+
+* Menangani transaksi simpanan (`SIMPANAN POKOK` `310054`, `SIMPANAN WAJIB` `310055`, `Simpanan Manasuka` `210041`), `Pencairan Pinjaman`, `Angsuran Pinjaman`, dan `Bunga Simpanan`.
+* **Aturan Bisnis & Jurnal Otomatis:**
+* **Pencairan Pinjaman:** Validasi sisa pinjaman + pinjaman baru $\le$ `Plafond Maksimal`. Jurnal: Debit `110014` (Piutang SP) = Pokok; Kredit `410066` (Pendapatan Provisi) = Provisi; Kredit Kas/Bank (`110003` / `110010`) = `Pokok - Provisi`.
+* **Angsuran Pinjaman:** Debit Kas/Bank = `Pokok + Jasa Bunga`; Kredit `110014` (Piutang SP) = Pokok; Kredit `410061` (Pendapatan Bunga Pinjaman) = Jasa Bunga.
+* **Bunga Simpanan:** Jika bunga $> \text{Rp } 240.000$, potong `PPh 4(2)` sebesar `10%` ke `210032` (Hutang PPh 4(2)). Jurnal: Debit `510074` (Beban Bunga Simpanan) = Bunga Bruto; Kredit `210032` = PPh 4(2); Kredit Kas/Bank = Bunga Netto.
+
+
+
+#### 4.5 Modul Settlement QRIS & Ayat Silang (`7_Settlement_QRIS_RAK`)
+
+* **Settlement QRIS:** Mencairkan transaksi `PENDING` dari `110011` (Kas/Bank In Transit) ke rekening bank tujuan dengan mencatat potongan MDR ke `510102` (Biaya Admin Bank) dan mengubah status menjadi `SETTLED`.
+* **Pemindahan Dana / Ayat Silang (`RAK`):** Mencatat mutasi antar rekening atau droping modal kerja antar unit (`PUSAT`, `UNIT TOKO`, `UNIT USP`) melalui akun perantara `110012` (Ayat Silang) dalam 4 baris jurnal seimbang sehingga saldo `110012` kembali nol.
+
+#### 4.6 Buku Besar, Pelaporan & Dashboard KPI (`8` s.d. `11` & `1`)
+
+* **Jurnal Umum & GL (`8_Jurnal_Umum_GL`):** Menyimpan seluruh jurnal otomatis dan manual/penyesuaian (`JU-xxx`, `ADJ-xxx`). Wajib memvalidasi $\sum \text{Debit} = \sum \text{Kredit}$ sebelum disimpan. Dilengkapi filter tanggal, unit usaha, tipe jurnal, kode COA, serta ekspor data.
+* **Neraca Saldo 6 Kolom (`9_Neraca_Saldo_TB`):** Menampilkan 114 akun dengan `Saldo Awal (D/K)`, `Mutasi (D/K)`, dan `Saldo Akhir (D/K)` beserta indikator keseimbangan (`BALANCED`).
+* **Laporan SHU & Neraca Konsolidasi (`10_Neraca_LabaRugi`):**
+* **Perhitungan Hasil Usaha (SHU):** Pendapatan bersih (pendapatan usaha & lainnya dikurangi retur) dikurangi HPP dan seluruh beban operasional.
+* **Neraca Konsolidasi:** Menyajikan Aset Lancar, Aset Tetap (netto akumulasi penyusutan), Kewajiban Lancar (termasuk pemisahan `Hutang PPN` dan `Hutang Ppn Digunggung`), serta Ekuitas & SHU berjalan dengan validasi `Aktiva = Kewajiban + Ekuitas`.
+
+
+* **Aging Schedule AR & AP (`11_Aging_AR_AP`):** Mengelompokkan saldo terbuka `Piutang Toko`, `Piutang SP`, dan `Hutang usaha` berdasarkan `Tanggal Cut-Off` ke dalam 5 bucket: `Current (<=0 Hr)`, `1 - 30 Hari`, `31 - 60 Hari`, `61 - 90 Hari`, dan `> 90 Hari`.
+* **Dashboard KPI Eksekutif (`1_Dashboard_KPI`):** Menampilkan kartu KPI utama (Kas Toko & Bank BNI, Persediaan, Piutang Toko, Hutang PPN Digunggung, Hutang PPN PKP, SHU Tahun Berjalan, Kas USP & Bank Mandiri, Piutang SP, Simpanan Pokok & Wajib, Hutang Usaha, Kas/Bank In Transit, Total Aktiva) dan grafik Kendo Chart.
+
+---
+
+### 5. Kebutuhan Non-Fungsional & Keamanan Lokal
+
+* **Keamanan:** Login berbasis *session* PHP dengan *password hashing* (`password_hash` / `password_verify`), pembatasan menu sesuai *role*, dan pencegahan *SQL Injection* melalui *parameterized query* ADOdb.
+* **Keandalan Jurnal:** Seluruh proses posting jurnal dieksekusi di dalam transaksi database (`InnoDB` + ADOdb `StartTrans()`/`CompleteTrans()`); jika gagal atau tidak seimbang, seluruh perubahan *rollback*.
+* **Backup & Pemeliharaan:** Menyediakan fitur *export* SQL/CSV/Excel secara lokal agar administrator dapat melakukan *backup* harian/bulanan di server LAN.
+
+---
+
+### 6. Struktur Folder Aplikasi yang Disarankan
+
+```text
+/siak-kop/
+├── assets/
+│   ├── kendoui/
+│   ├── fontawesome/
+│   └── js/
+├── config/
+│   ├── config.php
+│   ├── db.php
+│   └── gl_engine.php
+├── lib/
+│   └── adodb5/
+├── modules/
+│   ├── dashboard/
+│   ├── master_data/       # 1 halaman dengan 4 tab (COA, Supplier, Anggota, Customer)
+│   ├── pembelian/
+│   ├── kasir_pos/
+│   ├── usp/
+│   ├── settlement/
+│   ├── jurnal_gl/
+│   └── laporan/
+├── index.php
+└── login.php
+
+```
