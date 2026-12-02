@@ -98,10 +98,11 @@ button, input { font: inherit; }
 .secondary:hover { background: var(--canvas); }
 .error { background: #fff0ee; color: #8b2c24; padding: .7rem .85rem; border-radius: .5rem; }
 
-.workspace { display: grid; grid-template-columns: 15.5rem minmax(0, 1fr); min-height: 100vh; }
-.sidebar { display: flex; flex-direction: column; background: var(--navy); color: #e8f1fb; padding: 1.35rem .95rem; }
+.workspace { display: grid; grid-template: "sidebar topbar" auto "sidebar main" 1fr / 15.5rem minmax(0, 1fr); min-height: 100vh; }
+.workspace.menu-hidden { grid-template: "topbar" auto "main" 1fr / minmax(0, 1fr); }
+.sidebar { grid-area: sidebar; display: flex; flex-direction: column; background: var(--navy); color: #e8f1fb; padding: 1.35rem .95rem; }
+.sidebar[hidden] { display: none; }
 .sidebar .brand { margin: .2rem .55rem 1.8rem; }
-.navigation summary { display: none; }
 .sidebar nav { display: grid; gap: .27rem; }
 .sidebar nav a { display: flex; align-items: center; gap: .65rem; padding: .65rem .75rem; text-decoration: none; border-radius: .55rem; font-size: .925rem; }
 .sidebar nav i { width: 1.2rem; text-align: center; color: #b9cfe3; }
@@ -109,11 +110,14 @@ button, input { font: inherit; }
 .sidebar nav a[aria-current="page"] { background: #24483f; color: #effcf7; }
 .sidebar nav a[aria-current="page"] i { color: #b1efd9; }
 .sidebar-footer { margin-top: auto; padding: 1.4rem .65rem .2rem; color: #bfcedd; font-size: .875rem; }
-.topbar { display: flex; justify-content: space-between; align-items: center; gap: 1rem; background: var(--paper); border-bottom: 1px solid var(--line); padding: .85rem clamp(1rem, 4vw, 2.5rem); }
+.topbar { grid-area: topbar; display: flex; justify-content: space-between; align-items: center; gap: 1rem; background: var(--paper); border-bottom: 1px solid var(--line); padding: .85rem clamp(1rem, 4vw, 2.5rem); }
+.topbar-heading { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .85rem; }
+.menu-toggle { padding: .35rem .6rem; font-size: .875rem; white-space: nowrap; }
 .organization { font-weight: 700; }
 .account { display: flex; align-items: center; gap: 1rem; text-align: right; }
 .account span { display: block; color: var(--muted); font-size: .875rem; }
-.content { width: min(100%, 81rem); padding: clamp(1.25rem, 4vw, 3rem); }
+.content { grid-area: main; min-width: 0; width: min(100%, 81rem); padding: clamp(1.25rem, 4vw, 3rem); }
+.menu-hidden .content { width: 100%; }
 .content h1 { font-size: clamp(2rem, 4vw, 2.85rem); line-height: 1.2; letter-spacing: -.045em; margin-bottom: .5rem; }
 .module-heading-inline { display: flex; align-items: baseline; gap: .75rem; }
 .module-heading-inline h1 { max-inline-size: 52%; margin-bottom: 0; font-size: clamp(1.25rem, 4vw, 2.85rem); }
@@ -237,20 +241,21 @@ button, input { font: inherit; }
 .usp-toolbar .coa-download[hidden] { display: none; }
 .usp-grid-content { max-height: 36rem; }
 .usp-grid-content table { min-width: 95rem; }
-.usp-grid-content th { position: sticky; top: 0; z-index: 1; white-space: nowrap; }
+.usp-grid-content thead th { position: sticky; top: 0; z-index: 1; white-space: nowrap; }
 .usp-grid-content tbody tr:nth-child(even) { background: #eef3f8; }
 .usp-grid-content td:nth-child(-n+3), .usp-grid-content td:nth-child(n+8):nth-child(-n+11) { white-space: nowrap; }
 .usp-grid-content td:nth-child(n+8):nth-child(-n+11) { text-align: end; font-variant-numeric: tabular-nums; }
-.usp-summary { flex: 1 1 18rem; font-weight: 650; }
+.usp-grid-content tfoot :is(th, td) { position: sticky; bottom: 0; z-index: 1; background: #e5f3ef; border-top: 1px solid var(--line); font-weight: 650; white-space: nowrap; }
+.usp-grid-content tfoot td { text-align: end; font-variant-numeric: tabular-nums; }
+.usp-summary { flex: 1 1 auto; font-weight: 650; }
 .usp-pagination { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem; }
 .usp-dialog { width: min(50rem, calc(100% - 2rem)); }
 .usp-description { grid-column: 1 / -1; }
 
 @media (max-width: 820px) {
-    .workspace { display: block; }
+    .workspace { display: flex; flex-direction: column; }
     .sidebar { padding: .8rem 1rem; }
     .sidebar .brand { margin: 0 0 .5rem; }
-    .navigation summary { display: list-item; cursor: pointer; padding: .35rem 0; }
     .sidebar-footer { display: none; }
 }
 

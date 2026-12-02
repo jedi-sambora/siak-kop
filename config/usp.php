@@ -36,7 +36,9 @@ function usp_history($start, $end, $page, $size)
     $size = (int) $size;
     $result = array();
     db_transaction(function () use ($start, $end, $page, $size, &$result) {
-        $summary = query('SELECT COUNT(*) AS total, COALESCE(SUM(net_cash), 0.00) AS total_net
+        $summary = query('SELECT COUNT(*) AS total, COALESCE(SUM(principal), 0.00) AS total_principal,
+            COALESCE(SUM(service_amount), 0.00) AS total_service, COALESCE(SUM(withholding_tax), 0.00) AS total_tax,
+            COALESCE(SUM(net_cash), 0.00) AS total_net
             FROM usp_transactions WHERE transaction_date BETWEEN ? AND ?', array($start, $end))->fields;
         $total = (int) $summary['total'];
         $pages = max(1, (int) ceil($total / $size));
@@ -44,7 +46,7 @@ function usp_history($start, $end, $page, $size)
         $rows = array();
         foreach (usp_history_rows($start, $end, $size, ($page - 1) * $size) as $row) $rows[] = $row;
         $result = array('rows' => $rows, 'page' => $page, 'pages' => $pages, 'page_size' => $size,
-            'total' => $total, 'total_net' => $summary['total_net']);
+            'total' => $total) + $summary;
     });
     return $result + array('date_from' => $start, 'date_to' => $end);
 }

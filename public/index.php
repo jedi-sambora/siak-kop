@@ -42,40 +42,40 @@ if (!$user) {
     <script src="app.js?v=<?= (int) filemtime(__DIR__ . '/app.js') ?>" defer></script>
 </head>
 <body class="workspace">
-    <aside class="sidebar">
+    <header class="topbar">
+        <div class="topbar-heading">
+            <button class="secondary menu-toggle" type="button" id="menu-toggle" aria-controls="module-sidebar" aria-expanded="true" hidden>
+                <i class="fa-solid fa-bars" aria-hidden="true"></i> <span>Sembunyikan menu</span>
+            </button>
+            <div class="organization">Kopkar Domusindo Perdana</div>
+        </div>
+        <div class="account">
+            <div><strong><?= e($user['display_name']) ?></strong><span><?= e($user['role_label']) ?></span></div>
+            <form action="logout.php" method="post">
+                <input type="hidden" name="csrf" value="<?= e($_SESSION['csrf']) ?>">
+                <button class="secondary" type="submit">Keluar</button>
+            </form>
+        </div>
+    </header>
+    <aside class="sidebar" id="module-sidebar">
         <a class="brand" href="index.php"><span class="brand-icon"><i class="fa-solid fa-building-columns" aria-hidden="true"></i></span><span>SIAK-KOP</span></a>
-        <details class="navigation" open>
-            <summary>Menu modul</summary>
-            <nav aria-label="Modul koperasi">
-                <?php foreach ($modules as $key => $module): ?>
-                    <?php if (module_allows($user, $key, $modules)): ?>
-                        <a href="#<?= e($key) ?>" data-module="<?= e($key) ?>"><i class="fa-solid fa-<?= e($module[1]) ?>" aria-hidden="true"></i><?= e($module[0]) ?></a>
-                    <?php endif; ?>
-                <?php endforeach; ?>
-            </nav>
-        </details>
+        <nav aria-label="Modul koperasi">
+            <?php foreach ($modules as $key => $module): ?>
+                <?php if (module_allows($user, $key, $modules)): ?>
+                    <a href="#<?= e($key) ?>" data-module="<?= e($key) ?>"><i class="fa-solid fa-<?= e($module[1]) ?>" aria-hidden="true"></i><?= e($module[0]) ?></a>
+                <?php endif; ?>
+            <?php endforeach; ?>
+        </nav>
         <div class="sidebar-footer"><i class="fa-solid fa-network-wired" aria-hidden="true"></i> Intranet koperasi</div>
     </aside>
-    <div class="workspace-main">
-        <header class="topbar">
-            <div class="organization">Kopkar Domusindo Perdana</div>
-            <div class="account">
-                <div><strong><?= e($user['display_name']) ?></strong><span><?= e($user['role_label']) ?></span></div>
-                <form action="logout.php" method="post">
-                    <input type="hidden" name="csrf" value="<?= e($_SESSION['csrf']) ?>">
-                    <button class="secondary" type="submit">Keluar</button>
-                </form>
-            </div>
+    <main class="content" id="content" aria-busy="true">
+        <header id="module-heading">
+            <h1 id="module-title">Beranda</h1>
+            <p class="muted" id="module-description">Memuat halaman…</p>
         </header>
-        <main class="content" id="content" aria-busy="true">
-            <header id="module-heading">
-                <h1 id="module-title">Beranda</h1>
-                <p class="muted" id="module-description">Memuat halaman…</p>
-            </header>
-            <div id="module-body"></div>
-            <p id="route-status" class="sr-only" role="status"></p>
-            <noscript>Aktifkan JavaScript untuk membuka modul.</noscript>
-        </main>
-    </div>
+        <div id="module-body"></div>
+        <p id="route-status" class="sr-only" role="status"></p>
+        <noscript>Aktifkan JavaScript untuk membuka modul.</noscript>
+    </main>
 </body>
 </html>

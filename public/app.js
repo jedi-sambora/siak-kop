@@ -5,8 +5,19 @@
     const body = document.querySelector('#module-body');
     const content = document.querySelector('#content');
     const status = document.querySelector('#route-status');
-    const navigation = document.querySelector('.navigation');
+    const sidebar = document.querySelector('#module-sidebar');
+    const menuToggle = document.querySelector('#menu-toggle');
+    const menuLabel = menuToggle.querySelector('span');
+    const compactLayout = matchMedia('(max-width: 820px)');
     let routeRequest = 0;
+
+    function setMenuVisible(visible) {
+        if (!visible && sidebar.contains(document.activeElement)) menuToggle.focus();
+        sidebar.hidden = !visible;
+        document.body.classList.toggle('menu-hidden', !visible);
+        menuToggle.setAttribute('aria-expanded', String(visible));
+        menuLabel.textContent = visible ? 'Sembunyikan menu' : 'Tampilkan menu';
+    }
 
     function element(tag, className, text) {
         const node = document.createElement(tag);
@@ -91,9 +102,12 @@
         }
     }
 
-    if (matchMedia('(max-width: 820px)').matches) navigation.open = false;
+    menuToggle.hidden = false;
+    setMenuVisible(!compactLayout.matches);
+    menuToggle.addEventListener('click', () => setMenuVisible(sidebar.hidden));
+    compactLayout.addEventListener('change', event => setMenuVisible(!event.matches));
     window.addEventListener('hashchange', () => {
-        if (matchMedia('(max-width: 820px)').matches) navigation.open = false;
+        if (compactLayout.matches) setMenuVisible(false);
         loadModule();
     });
     loadModule();

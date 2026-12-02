@@ -34,10 +34,16 @@ function renderUsp(view) {
                 <div class="po-grid-content usp-grid-content" tabindex="0" role="region" aria-label="Riwayat transaksi USP">
                     <table><thead class="k-grid-header"><tr>${headers.map(label => '<th class="k-header" scope="col">' + label + '</th>').join('')}</tr></thead>
                         <tbody data-rows></tbody>
+                        <tfoot><tr>
+                            <th scope="row" colspan="7">Total rentang tanggal</th>
+                            <td data-total-principal>—</td><td data-total-service>—</td>
+                            <td data-total-tax>—</td><td data-total-net>—</td>
+                            <td colspan="3"></td>
+                        </tr></tfoot>
                     </table>
                 </div>
                 <div class="k-pager-wrap k-grid-pager po-pager">
-                    <p class="usp-summary" data-total></p>
+                    <p class="usp-summary" data-count></p>
                     <nav class="usp-pagination" aria-label="Halaman riwayat USP">
                         <button class="secondary" type="button" data-previous disabled>Sebelumnya</button>
                         <span data-page>Halaman 1 dari 1</span>
@@ -261,7 +267,10 @@ function renderUsp(view) {
         });
         const first = (result.page - 1) * result.page_size + 1;
         const count = result.total ? first + '–' + (first + result.rows.length - 1) + ' dari ' + result.total : '0';
-        select('[data-total]').textContent = count + ' transaksi · Total netto ' + money(result.total_net);
+        select('[data-count]').textContent = count + ' transaksi';
+        for (const column of ['principal', 'service', 'tax', 'net']) {
+            select('[data-total-' + column + ']').textContent = money(result['total_' + column]);
+        }
         select('[data-page]').textContent = 'Halaman ' + result.page + ' dari ' + result.pages;
         exportLink.href = 'usp.php?' + new URLSearchParams({export:'xlsx', date_from:result.date_from, date_to:result.date_to});
         exportLink.hidden = false;

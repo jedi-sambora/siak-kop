@@ -210,6 +210,7 @@ Tahap 5 | Unit Simpan Pinjam
 
    Simpan transaksi untuk membukukan jurnal dan menerbitkan nomor bukti
    USP-YYYYMM-NNNN. Urutan mengikuti bulan tanggal transaksi. Footer riwayat
-   menampilkan jumlah transaksi dan total netto pada rentang tanggal aktif.
+   menampilkan jumlah transaksi serta total pokok, jasa/bunga/provisi,
+   potongan PPh, dan netto kas/bank pada rentang tanggal aktif.
    Simpan ke Excel mengunduh seluruh transaksi pada rentang tersebut dan
    memerlukan ekstensi PHP ZIP.
