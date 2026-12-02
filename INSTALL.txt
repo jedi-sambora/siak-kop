@@ -177,10 +177,19 @@ Tahap 3 | Pembelian Toko — Pelunasan Utang Supplier
 Tahap 4 | Kasir POS Toko
 
      mysql -u root -p db_siak < database/015_pos.sql
+     mysql -u root -p db_siak < database/016_pos_transaction_description.sql
+     mysql -u root -p db_siak < database/017_pos_customer_snapshot.sql
+     mysql -u root -p db_siak < database/018_pos_bill_payments.sql
 
-   Buka Kasir POS dengan hak akses yang sesuai. Pilih customer,
-   jenis penjualan, metode bayar, dan isi harga sebelum PPN untuk
-   barang aktif dengan stok dari BAPB. Sistem memvalidasi stok
-   dan sisa limit kredit sebelum menulis jurnal, mutasi stok,
-   piutang terbuka, atau antrean settlement QRIS. HPP memakai 80%
-   dari DPP mengikuti spesifikasi proyek.
+   Buka Kasir POS dengan hak akses yang sesuai. Masukkan satu
+   pengakuan per transaksi berisi tanggal, jenis penjualan, customer,
+   metode bayar, keterangan, dan nilai DPP. PPN dan HPP dibulatkan
+   ke rupiah utuh sesuai sheet 5_Toko_Kasir_POS. Sistem memvalidasi
+   sisa limit kredit dan mencatat jurnal, piutang, atau antrean QRIS.
+   Status Tagihan awal mengikuti metode bayar: PAID untuk Tunai/Bank,
+   OPEN untuk Kredit, dan PENDING untuk QRIS.
+   Kolom Status Tagihan menyediakan Terima Piutang untuk kredit OPEN
+   dan Catat Settlement untuk QRIS PENDING. Penerimaan dan settlement
+   mencatat jurnal per transaksi penuh. Settlement memerlukan hak akses
+   Settlement QRIS dan dapat mencatat potongan MDR.
+   Transaksi POS baru tidak mencatat perubahan kuantitas per barang.

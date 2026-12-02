@@ -1,5 +1,4 @@
 <?php
-require_once __DIR__ . '/inventory.php';
 
 function pos_sale_types()
 {
@@ -11,22 +10,85 @@ function pos_payment_methods()
     return array('TUNAI' => '110009', 'BANK' => '110001', 'QRIS' => '110011', 'KREDIT' => '110013');
 }
 
+function pos_initial_bill_statuses()
+{
+    return array('TUNAI' => 'PAID', 'BANK' => 'PAID', 'QRIS' => 'PENDING', 'KREDIT' => 'OPEN');
+}
+
+function pos_history($start, $end, $page)
+{
+    if (!is_string($start) || !is_string($end) || !po_valid_date($start) || !po_valid_date($end)) {
+        throw new InvalidArgumentException('Tanggal awal dan akhir harus valid dengan format YYYY-MM-DD.');
+    }
+    if ($start > $end) throw new InvalidArgumentException('Tanggal awal tidak boleh melewati tanggal akhir.');
+    $page = filter_var($page, FILTER_VALIDATE_INT, array('options' => array('min_range' => 1)));
+    if ($page === false) throw new InvalidArgumentException('Nomor halaman tidak valid.');
+
+    $result = array();
+    db_transaction(function () use ($start, $end, $page, &$result) {
+        $total = (int) query('SELECT COUNT(*) AS total FROM pos_sales WHERE sale_date BETWEEN ? AND ?',
+            array($start, $end))->fields['total'];
+        $size = 100;
+        $pages = max(1, (int) ceil($total / $size));
+        $page = min($page, $pages);
+        $sales = array();
+        foreach (query("SELECT CAST(s.id AS CHAR) AS id, s.document_number, s.sale_date, s.customer_name, s.sale_type,
+        COALESCE(s.customer_category, c.category) AS customer_category,
+        COALESCE(s.customer_pkp_status, CASE tax.account_code WHEN '210037' THEN 'PKP' WHEN '210038' THEN 'NON-PKP' END,
+            c.pkp_status) AS customer_pkp_status,
+        revenue.account_code AS sales_account_code, s.payment_method, s.transaction_description,
+        s.dpp, s.ppn, s.hpp, debit.account_code AS debit_account_code, a.name AS debit_account_name,
+        CASE s.payment_method WHEN 'QRIS' THEN COALESCE(q.status, 'PENDING')
+            WHEN 'KREDIT' THEN CASE WHEN r.open_amount = 0 THEN 'PAID' ELSE 'OPEN' END ELSE 'PAID' END AS bill_status,
+        r.due_date, b.document_number AS bill_document_number
+        FROM pos_sales s JOIN customers c ON c.code = s.customer_code
+        LEFT JOIN pos_qris_queue q ON q.sale_id = s.id
+        LEFT JOIN pos_receivables r ON r.sale_id = s.id
+        LEFT JOIN pos_bill_payments b ON b.sale_id = s.id
+        LEFT JOIN journal_lines debit ON debit.journal_id = s.journal_id AND debit.line_number = 1
+        LEFT JOIN journal_lines revenue ON revenue.journal_id = s.journal_id AND revenue.line_number = 2
+        LEFT JOIN journal_lines tax ON tax.journal_id = s.journal_id AND tax.account_code IN ('210037', '210038')
+        LEFT JOIN coa_accounts a ON a.code = debit.account_code
+        WHERE s.sale_date BETWEEN ? AND ? ORDER BY s.sale_date DESC, s.id DESC LIMIT ? OFFSET ?",
+            array($start, $end, $size, ($page - 1) * $size)) as $row) {
+            $sales[] = $row;
+        }
+        $result = array('sales' => $sales, 'total' => $total, 'page' => $page, 'pages' => $pages);
+    });
+    return $result + array('date_from' => $start, 'date_to' => $end);
+}
+
 function pos_validate($input)
 {
     $key = $input['request_key'] ?? '';
     $code = $input['customer_code'] ?? '';
     $type = $input['sale_type'] ?? '';
     $payment = $input['payment_method'] ?? '';
-    $raw = $input['lines'] ?? '';
-    $lines = is_string($raw) ? json_decode($raw, true) : null;
+    $billStatus = $input['bill_status'] ?? '';
+    $date = $input['sale_date'] ?? '';
+    $description = isset($input['transaction_description']) && is_string($input['transaction_description'])
+        ? trim($input['transaction_description']) : '';
+    $dpp = $input['dpp'] ?? '';
     if (!is_string($key) || !preg_match('/\A[a-f0-9]{32}\z/', $key)
         || !is_string($code) || !preg_match('/\A[A-Z0-9][A-Z0-9-]{0,31}\z/', $code)
         || !is_string($type) || !isset(pos_sale_types()[$type])
         || !is_string($payment) || !isset(pos_payment_methods()[$payment])) {
         throw new InvalidArgumentException('Periksa customer, jenis penjualan, dan metode bayar.');
     }
+    if ($billStatus !== pos_initial_bill_statuses()[$payment]) {
+        throw new InvalidArgumentException('Status Tagihan awal harus sesuai dengan metode bayar.');
+    }
+    if (!is_string($date) || !po_valid_date($date) || $date > date('Y-m-d')) {
+        throw new InvalidArgumentException('Tanggal penjualan harus valid dan tidak melewati hari ini (YYYY-MM-DD).');
+    }
+    if (!preg_match('/\A[^\p{C}]{1,240}\z/u', $description)) {
+        throw new InvalidArgumentException('Isi keterangan transaksi, maksimal 240 karakter.');
+    }
+    if (!is_string($dpp) || !preg_match('/\A[0-9]{1,17}(?:\.[0-9]{1,2})?\z/', $dpp) || (float) $dpp <= 0) {
+        throw new InvalidArgumentException('Nilai DPP harus lebih dari nol dengan maksimal dua desimal.');
+    }
     return array('key' => $key, 'customer' => $code, 'type' => $type, 'payment' => $payment,
-        'lines' => purchase_validate_lines($lines));
+        'date' => $date, 'description' => $description, 'dpp' => $dpp);
 }
 
 function pos_save($sale, $userId)
@@ -40,7 +102,7 @@ function pos_save($sale, $userId)
             $number = $existing['document_number'];
             return;
         }
-        $date = date('Y-m-d');
+        $date = $sale['date'];
         if ((int) substr($date, 0, 4) !== coa_book_year()) throw new DomainException('Tanggal penjualan harus berada pada tahun buku aktif.');
 
         $customer = query('SELECT code, name, category, pkp_status, credit_limit, payment_days, credit_allowed
@@ -50,31 +112,17 @@ function pos_save($sale, $userId)
         if ($credit && ($customer['category'] === 'UMUM' || !(int) $customer['credit_allowed'])) {
             throw new InvalidArgumentException('Customer ini tidak diizinkan bertransaksi kredit.');
         }
-        $lines = $sale['lines'];
-        usort($lines, function ($a, $b) { return strcmp($a['sku'], $b['sku']); });
-        $items = array();
-        foreach ($lines as $line) {
-            $item = query('SELECT sku, name, unit, active FROM items WHERE sku = ? FOR UPDATE', array($line['sku']))->fields;
-            if (!$item || !(int) $item['active']) throw new InvalidArgumentException('Barang ' . $line['sku'] . ' tidak ditemukan atau nonaktif.');
-            if (!inventory_has_quantity($item['sku'], $item['unit'], $line['quantity'])) {
-                throw new InvalidArgumentException('Stok ' . $line['sku'] . ' tidak mencukupi.');
-            }
-            $items[$line['sku']] = $item;
-        }
+        $totals = query('SELECT CAST(? AS DECIMAL(20,2)) AS dpp,
+            CAST(ROUND(CAST(? AS DECIMAL(20,2)) * CAST(? AS DECIMAL(9,6)) / 100, 0) AS DECIMAL(20,2)) AS ppn,
+            CAST(ROUND(CAST(? AS DECIMAL(20,2)) * 0.80, 0) AS DECIMAL(20,2)) AS hpp',
+            array($sale['dpp'], $sale['dpp'], po_ppn_rate(), $sale['dpp']))->fields;
         $number = next_document_number('POS', substr($date, 0, 4), substr($date, 5, 2));
         query('INSERT INTO pos_sales (document_number, request_key, sale_date, customer_code, customer_name,
-            sale_type, payment_method, recorded_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-            array($number, $sale['key'], $date, $customer['code'], $customer['name'], $sale['type'], $sale['payment'], $userId));
+            customer_category, customer_pkp_status, sale_type, payment_method, transaction_description, dpp, ppn, hpp, recorded_by)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            array($number, $sale['key'], $date, $customer['code'], $customer['name'], $customer['category'], $customer['pkp_status'],
+                $sale['type'], $sale['payment'], $sale['description'], $totals['dpp'], $totals['ppn'], $totals['hpp'], $userId));
         $id = (string) db()->Insert_ID();
-        foreach ($sale['lines'] as $index => $line) {
-            $item = $items[$line['sku']];
-            query('INSERT INTO pos_sale_lines (sale_id, line_number, sku, item_name, unit_code, quantity, unit_price)
-                VALUES (?, ?, ?, ?, ?, ?, ?)',
-                array($id, $index + 1, $item['sku'], $item['name'], $item['unit'], $line['quantity'], $line['unit_price']));
-        }
-        $totals = query('SELECT SUM(line_total) AS dpp, ROUND(SUM(line_total) * CAST(? AS DECIMAL(9,6)) / 100, 2) AS ppn,
-            ROUND(SUM(line_total) * 0.80, 2) AS hpp FROM pos_sale_lines WHERE sale_id = ?', array(po_ppn_rate(), $id))->fields;
-        if ((float) $totals['dpp'] <= 0) throw new InvalidArgumentException('DPP penjualan harus lebih dari nol.');
         $gross = query('SELECT CAST(? AS DECIMAL(20,2)) + CAST(? AS DECIMAL(20,2)) AS total', array($totals['dpp'], $totals['ppn']))->fields['total'];
         if ($credit) {
             $limit = query('SELECT COALESCE(SUM(open_amount), 0) + CAST(? AS DECIMAL(20,2)) <= CAST(? AS DECIMAL(14,2)) AS enough
@@ -105,14 +153,7 @@ function pos_save($sale, $userId)
             query('INSERT INTO journal_lines (journal_id, line_number, account_code, debit, credit) VALUES (?, ?, ?, ?, ?)',
                 array_merge(array($journal, $index + 1), $entry));
         }
-        // Allocate the rounded HPP total across lines using cumulative differences.
-        query("INSERT INTO inventory_movements (source_type, source_number, source_line, movement_date, sku, unit_code, quantity, dpp)
-            SELECT 'POS', ?, line_number, ?, sku, unit_code, -quantity,
-                ROUND((SUM(line_total) OVER (ORDER BY line_number) - line_total) * 0.80, 2)
-                    - ROUND(SUM(line_total) OVER (ORDER BY line_number) * 0.80, 2)
-            FROM pos_sale_lines WHERE sale_id = ?", array($number, $date, $id));
-        query('UPDATE pos_sales SET dpp = ?, ppn = ?, hpp = ?, journal_id = ? WHERE id = ?',
-            array($totals['dpp'], $totals['ppn'], $totals['hpp'], $journal, $id));
+        query('UPDATE pos_sales SET journal_id = ? WHERE id = ?', array($journal, $id));
         audit($userId, 'POS_SALE', $number);
     });
     return $number;

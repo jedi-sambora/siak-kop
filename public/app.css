@@ -199,10 +199,23 @@ button, input { font: inherit; }
 .po-filters .iso-date-control input[type="text"] { width: 8rem; }
 .iso-date-control .iso-date-native { position: absolute; inset: 0; opacity: 0; pointer-events: none; }
 .iso-date-control button { padding-inline: .55rem; }
+.pos-date-picker { gap: 0; }
+.pos-date-picker .k-input-inner { border: 0; border-radius: 0; background: transparent; }
+.pos-date-picker button[hidden] { display: none; }
 .po-grid { margin: .5rem 0; }
 .po-grid-content { overflow-x: auto; }
 .po-grid-content table { min-width: 55rem; }
+.pos-grid-content { max-height: 36rem; }
+.pos-grid-content table { min-width: 118rem; }
+.pos-grid-content th { position: sticky; top: 0; z-index: 1; }
+.pos-grid-content th, .pos-grid-content td:nth-child(1), .pos-grid-content td:nth-child(2),
+.pos-grid-content td:nth-child(16) { white-space: nowrap; }
+.pos-grid-content td:nth-child(n+10):nth-child(-n+13) {
+    text-align: end; white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+.pos-bill-status button { display: block; margin-top: .3rem; white-space: nowrap; }
 .po-grid .po-pager { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; }
+.po-grid .pos-history-pager[hidden] { display: none; }
 .po-pager label { margin-inline-start: auto; }
 .po-pager select { font: inherit; }
 

@@ -4,7 +4,9 @@ $files = array(
     '/fa/css/all.min.css' => array('fontawesome/css/all.min.css', 'text/css; charset=utf-8'),
     '/fa/webfonts/fa-solid-900.woff2' => array('fontawesome/webfonts/fa-solid-900.woff2', 'font/woff2'),
     '/kendo/styles/kendo.common.min.css' => array('kendoui/styles/kendo.common.min.css', 'text/css; charset=utf-8'),
-    '/kendo/styles/kendo.default.min.css' => array('kendoui/styles/kendo.default.min.css', 'text/css; charset=utf-8')
+    '/kendo/styles/kendo.default.min.css' => array('kendoui/styles/kendo.default.min.css', 'text/css; charset=utf-8'),
+    '/kendo/styles/fonts/glyphs/WebComponentsIcons.ttf' => array('kendoui/styles/fonts/glyphs/WebComponentsIcons.ttf', 'font/ttf'),
+    '/kendo/styles/fonts/glyphs/WebComponentsIcons.woff' => array('kendoui/styles/fonts/glyphs/WebComponentsIcons.woff', 'font/woff')
 );
 $key = isset($_SERVER['PATH_INFO']) ? $_SERVER['PATH_INFO'] : '';
 if (!isset($files[$key])) {
