@@ -193,3 +193,23 @@ Tahap 4 | Kasir POS Toko
    mencatat jurnal per transaksi penuh. Settlement memerlukan hak akses
    Settlement QRIS dan dapat mencatat potongan MDR.
    Transaksi POS baru tidak mencatat perubahan kuantitas per barang.
+
+Tahap 5 | Unit Simpan Pinjam
+
+     mysql -u root -p db_siak < database/019_usp.sql
+
+   Buka Simpan Pinjam (USP) dengan hak akses yang sesuai. Accounting dapat
+   menambah, mengubah, dan menonaktifkan jenis transaksi. Jenis aktif muncul
+   di formulir. Gunakan Tunai, Bank Mandiri, atau QRIS sesuai jenis transaksi.
+   QRIS untuk penerimaan masuk ke akun Kas/Bank In Transit.
+
+   Sebelum mencatat pencairan atau angsuran, Accounting mengisi Saldo awal
+   pinjaman berdasarkan rincian pokok per anggota pada awal tahun buku.
+   Total rincian harus cocok dengan saldo awal akun Piutang SP 110014.
+   Rincian terkunci setelah transaksi pinjaman pertama pada tahun buku itu.
+
+   Simpan transaksi untuk membukukan jurnal dan menerbitkan nomor bukti
+   USP-YYYYMM-NNNN. Urutan mengikuti bulan tanggal transaksi. Footer riwayat
+   menampilkan jumlah transaksi dan total netto pada rentang tanggal aktif.
+   Simpan ke Excel mengunduh seluruh transaksi pada rentang tersebut dan
+   memerlukan ekstensi PHP ZIP.

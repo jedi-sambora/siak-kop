@@ -5,6 +5,11 @@ require dirname(__DIR__) . '/config/purchase-orders.php';
 require dirname(__DIR__) . '/config/goods-receipts.php';
 require dirname(__DIR__) . '/config/pos.php';
 require dirname(__DIR__) . '/config/pos-bills.php';
+
+// ADOdb can print diagnostics for failed statement preparation.
+$ADODB_OUTP = static function ($message) {
+    error_log('SIAK-KOP POS database: ' . $message);
+};
 web_session();
 
 $method = $_SERVER['REQUEST_METHOD'];
@@ -29,7 +34,7 @@ try {
         }
         if ($action !== 'sale') throw new InvalidArgumentException('Aksi POS tidak valid.');
         $number = pos_save(pos_validate($_POST), $user['id']);
-        json_reply(201, array('message' => 'Penjualan ' . $number . ' tersimpan.'));
+        json_reply(201, array('message' => 'Penjualan ' . $number . ' tersimpan.', 'document_number' => $number));
     }
     session_write_close();
     if (isset($_GET['id'])) {
@@ -54,7 +59,22 @@ try {
     }
     $today = date('Y-m-d');
     $date = $_GET['date'] ?? $today;
-    $result = pos_history($_GET['date_from'] ?? $date, $_GET['date_to'] ?? $date, $_GET['page'] ?? '1');
+    $start = $_GET['date_from'] ?? $date;
+    $end = $_GET['date_to'] ?? $date;
+    if (($_GET['export'] ?? '') === 'xlsx') {
+        pos_validate_history_range($start, $end);
+        require dirname(__DIR__) . '/config/pos-export.php';
+        $path = xlsx_export_workbook('Riwayat Penjualan POS', pos_export_sheet($start, $end));
+        try {
+            header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+            header('Content-Disposition: attachment; filename="Riwayat-POS-' . $start . '-sampai-' . $end . '.xlsx"');
+            readfile($path);
+        } finally {
+            unlink($path);
+        }
+        exit;
+    }
+    $result = pos_history($start, $end, $_GET['page'] ?? '1', $_GET['page_size'] ?? '100');
     if (($_GET['sales_only'] ?? '') === '1') json_reply(200, $result);
     $customers = array();
     foreach (query('SELECT c.code, c.name, c.category, c.pkp_status, c.credit_allowed,

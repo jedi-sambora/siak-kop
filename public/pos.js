@@ -12,39 +12,55 @@ function renderPos(view) {
         </div>`;
     view.innerHTML = `
         <section data-pos>
+            <div class="pos-history-toolbar">
+                <h2>Riwayat penjualan</h2>
+                <form class="coa-toolbar po-filters" data-history>
+                    ${dateField('date_from', 'Tanggal awal')}
+                    ${dateField('date_to', 'Tanggal akhir')}
+                    <button type="submit" class="secondary">Tampilkan</button>
+                </form>
+                <a class="secondary coa-download" data-export download hidden title="Unduh seluruh penjualan pada rentang tanggal yang ditampilkan">Simpan ke Excel</a>
+                <button type="button" class="primary" data-new-sale disabled>Penjualan baru</button>
+            </div>
             <p class="muted" role="status"></p>
-            <form class="module-panel">
-                <div class="coa-heading"><h2>Pengakuan penjualan</h2></div>
-                <div class="coa-form">
-                    ${dateField('sale_date', 'Tanggal penjualan')}
-                    <label>Customer<select name="customer_code" required></select></label>
-                    <label>Jenis penjualan<select name="sale_type">
-                        <option value="UMUM">Penjualan Umum</option><option value="NON_OMI">Penjualan Non OMI</option>
-                        <option value="OMI">Penjualan OMI</option>
-                    </select></label>
-                    <label>Metode bayar<select name="payment_method">
-                        <option>TUNAI</option><option>BANK</option><option>QRIS</option><option>KREDIT</option>
-                    </select></label>
-                    <label>Status Tagihan<select name="bill_status" required>
-                        <option>PAID</option><option>OPEN</option><option>PENDING</option>
-                    </select></label>
-                    <label>Keterangan transaksi<input name="transaction_description" maxlength="240" required></label>
-                    <label>Nilai DPP Penjualan (Rp)<input name="dpp" inputmode="decimal" placeholder="Contoh: 125.000" required></label>
+            <dialog class="coa-dialog pos-sale-dialog" data-sale-dialog aria-labelledby="pos-sale-title">
+                <h2 id="pos-sale-title">Penjualan baru</h2>
+                <form data-sale-form>
+                    <div class="coa-form">
+                        ${dateField('sale_date', 'Tanggal penjualan')}
+                        <label>Customer<select name="customer_code" required></select></label>
+                        <label>Jenis penjualan<select name="sale_type">
+                            <option value="UMUM">Penjualan Umum</option><option value="NON_OMI">Penjualan Non OMI</option>
+                            <option value="OMI">Penjualan OMI</option>
+                        </select></label>
+                        <label>Metode bayar<select name="payment_method">
+                            <option>TUNAI</option><option>BANK</option><option>QRIS</option><option>KREDIT</option>
+                        </select></label>
+                        <label>Status Tagihan<select name="bill_status" required>
+                            <option>PAID</option><option>OPEN</option><option>PENDING</option>
+                        </select></label>
+                        <label>Keterangan transaksi<input name="transaction_description" maxlength="240" required></label>
+                        <label>Nilai DPP Penjualan (Rp)<input name="dpp" inputmode="decimal" placeholder="Contoh: 125.000" required></label>
+                    </div>
+                    <p class="muted" data-credit hidden></p>
+                    <div class="coa-totals">
+                        <div><span>PPN</span><strong data-tax></strong></div><div><span>Total bruto</span><strong data-total></strong></div>
+                        <div><span>HPP</span><strong data-hpp></strong></div>
+                    </div>
+                    <p role="alert"></p>
+                    <div class="coa-actions">
+                        <button type="button" class="secondary" data-sale-cancel>Batal</button>
+                        <button type="submit" class="primary" disabled>Simpan penjualan</button>
+                    </div>
+                </form>
+                <div data-sale-success hidden>
+                    <p class="pos-posted" tabindex="-1">No. dokumen posting <strong data-sale-number></strong></p>
+                    <div class="coa-actions">
+                        <button type="button" class="secondary" data-sale-done>Selesai</button>
+                        <button type="button" class="primary" data-sale-again>Entri lagi</button>
+                    </div>
                 </div>
-                <p class="muted" data-credit hidden></p>
-                <div class="coa-totals">
-                    <div><span>PPN</span><strong data-tax></strong></div><div><span>Total bruto</span><strong data-total></strong></div>
-                    <div><span>HPP</span><strong data-hpp></strong></div>
-                </div>
-                <p role="alert"></p>
-                <div class="coa-actions"><button type="submit" class="primary" disabled>Simpan penjualan</button></div>
-            </form>
-            <h2 class="section-heading">Riwayat penjualan</h2>
-            <form class="coa-toolbar po-filters" data-history>
-                ${dateField('date_from', 'Tanggal awal')}
-                ${dateField('date_to', 'Tanggal akhir')}
-                <button type="submit" class="secondary">Tampilkan</button>
-            </form>
+            </dialog>
             <div class="k-widget k-grid po-grid">
                 <div class="po-grid-content pos-grid-content" tabindex="0" role="region" aria-label="Daftar penjualan">
                     <table><thead class="k-grid-header"><tr>
@@ -59,14 +75,18 @@ function renderPos(view) {
                         <th class="k-header" scope="col">Aksi</th>
                     </tr></thead><tbody data-sales></tbody></table>
                 </div>
-                <nav class="k-pager-wrap k-grid-pager po-pager pos-history-pager" data-history-pager aria-label="Halaman riwayat POS" hidden>
-                    <button type="button" class="k-button k-button-md k-rounded-md k-button-solid k-button-solid-base" data-history-previous>Sebelumnya</button>
-                    <span data-history-page></span>
-                    <button type="button" class="k-button k-button-md k-rounded-md k-button-solid k-button-solid-base" data-history-next>Berikutnya</button>
+                <nav class="k-pager-wrap k-grid-pager po-pager" aria-label="Halaman riwayat POS">
+                    <button type="button" class="k-button k-button-md k-rounded-md k-button-solid k-button-solid-base" data-history-previous disabled>Sebelumnya</button>
+                    <span data-history-page>Halaman 1 dari 1</span>
+                    <button type="button" class="k-button k-button-md k-rounded-md k-button-solid k-button-solid-base" data-history-next disabled>Berikutnya</button>
+                    <span data-history-count aria-live="polite"></span>
+                    <label>Baris per halaman
+                        <select data-history-size disabled><option>10</option><option>20</option><option>50</option><option>100</option></select>
+                    </label>
                 </nav>
             </div>
             <button type="button" class="secondary" data-retry hidden>Muat ulang</button>
-            <dialog class="coa-dialog po-dialog" aria-labelledby="pos-detail-title">
+            <dialog class="coa-dialog po-dialog" data-sale-detail aria-labelledby="pos-detail-title">
                 <h2 id="pos-detail-title"></h2><p class="muted" data-detail></p><p data-detail-description></p>
                 <div class="coa-scroll" data-legacy-lines role="region" aria-label="Rincian barang transaksi lama" tabindex="0" hidden>
                     <table class="coa-table"><thead><tr><th scope="col">Barang</th><th scope="col">Satuan</th><th scope="col">Qty</th>
@@ -114,16 +134,26 @@ function renderPos(view) {
         </section>`;
     const page = view.querySelector('[data-pos]');
     const select = selector => page.querySelector(selector);
-    const form = select('form');
+    const saleDialog = select('[data-sale-dialog]');
+    const saleTitle = select('#pos-sale-title');
+    const form = select('[data-sale-form]');
     const fields = form.elements;
+    const newSale = select('[data-new-sale]');
+    const cancelSale = select('[data-sale-cancel]');
+    const success = select('[data-sale-success]');
+    const saleNumber = select('[data-sale-number]');
+    const done = select('[data-sale-done]');
+    const again = select('[data-sale-again]');
     const history = select('[data-history]');
     const dateFrom = history.elements.date_from;
     const dateTo = history.elements.date_to;
     const previous = select('[data-history-previous]');
     const next = select('[data-history-next]');
+    const pageSize = select('[data-history-size]');
+    const exportLink = select('[data-export]');
     const save = form.querySelector('[type="submit"]');
     const feedback = select('[role="status"]');
-    const error = select('[role="alert"]');
+    const error = form.querySelector('[role="alert"]');
     const retry = select('[data-retry]');
     const billDialog = select('[data-bill-dialog]');
     const billForm = billDialog.querySelector('form');
@@ -142,6 +172,7 @@ function renderPos(view) {
     let historyRange;
     let historyPage = 1;
     let historyPages = 1;
+    let historySize = pageSize.value;
     let bill;
 
     page.querySelectorAll('.pos-date-picker').forEach(control => {
@@ -202,6 +233,20 @@ function renderPos(view) {
         if (!credit.hidden) credit.textContent = 'Sisa limit kredit ' + money(scaled(customer.available_credit, 2));
         save.disabled = saving || !data.customers.length;
     }
+    function startSale() {
+        key = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
+        form.reset();
+        fields.dpp.setCustomValidity('');
+        fields.sale_date.value = data.today;
+        fields.customer_code.value = data.customers.some(customer => customer.code === 'CUST-000') ? 'CUST-000' : '';
+        error.textContent = '';
+        saleTitle.textContent = 'Penjualan baru';
+        success.hidden = true;
+        form.hidden = false;
+        update();
+        if (!saleDialog.open) saleDialog.showModal();
+        fields.sale_date.focus();
+    }
     function detail(sale) {
         select('#pos-detail-title').textContent = sale.document_number;
         const info = [sale.sale_date, sale.customer_name, sale.payment_method];
@@ -224,7 +269,7 @@ function renderPos(view) {
         journal.replaceChildren();
         sale.journal.forEach(line => cells(journal.insertRow(), [line.account_code + ' — ' + line.account_name,
             money(scaled(line.debit, 2)), money(scaled(line.credit, 2))]));
-        select('dialog').showModal();
+        select('[data-sale-detail]').showModal();
     }
 
     function openBill(sale, row) {
@@ -324,11 +369,10 @@ function renderPos(view) {
             row.insertCell().append(recordButton(sale, 'Lihat', detail));
         });
     }
-    async function load(message = '', range = null, historyOnly = false, pageNumber = 1, preserveDraft = false) {
+    async function load(message = '', range = null, historyOnly = false, pageNumber = 1, size = historySize) {
         const current = ++listRequest;
         retry.hidden = true;
-        if (!historyOnly) save.disabled = true;
-        previous.disabled = next.disabled = true;
+        previous.disabled = next.disabled = pageSize.disabled = true;
         feedback.textContent = 'Memuat POS…';
         const params = new URLSearchParams();
         if (range) {
@@ -336,20 +380,18 @@ function renderPos(view) {
             params.set('date_to', range.end);
         }
         params.set('page', String(pageNumber));
+        params.set('page_size', size);
         if (historyOnly) params.set('sales_only', '1');
         try {
             const result = await request('?' + params);
             if (!page.isConnected || current !== listRequest) return;
             if (!historyOnly) {
                 data = result;
-                if (!preserveDraft) {
-                    key = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
-                    form.reset();
-                    fields.sale_date.value = data.today;
-                    fields.customer_code.replaceChildren(new Option('Pilih customer', ''));
-                    data.customers.forEach(customer => fields.customer_code.add(new Option(customer.code + ' — ' + customer.name, customer.code)));
-                    if (data.customers.some(customer => customer.code === 'CUST-000')) fields.customer_code.value = 'CUST-000';
-                }
+                const customerCode = fields.customer_code.value;
+                fields.customer_code.replaceChildren(new Option('Pilih customer', ''));
+                data.customers.forEach(customer => fields.customer_code.add(new Option(customer.code + ' — ' + customer.name, customer.code)));
+                if (data.customers.some(customer => customer.code === customerCode)) fields.customer_code.value = customerCode;
+                newSale.disabled = !data.customers.length;
                 update();
             }
             historyRange = { start: result.date_from, end: result.date_to };
@@ -357,8 +399,13 @@ function renderPos(view) {
             dateTo.value = historyRange.end;
             historyPage = result.page;
             historyPages = result.pages;
-            select('[data-history-pager]').hidden = historyPages <= 1;
+            historySize = String(result.page_size);
             select('[data-history-page]').textContent = 'Halaman ' + historyPage + ' dari ' + historyPages;
+            const first = (historyPage - 1) * result.page_size + 1;
+            const last = first + result.sales.length - 1;
+            select('[data-history-count]').textContent = result.total ? `${first}–${last} dari ${result.total} penjualan` : '0 penjualan';
+            exportLink.href = 'pos.php?' + new URLSearchParams({export: 'xlsx', date_from: historyRange.start, date_to: historyRange.end});
+            exportLink.hidden = false;
             renderSales(result.sales);
             feedback.textContent = [message, result.sales.length ? '' : 'Belum ada penjualan pada rentang ini.'].filter(Boolean).join(' ');
         } catch (failure) {
@@ -369,6 +416,8 @@ function renderPos(view) {
             if (current === listRequest) {
                 previous.disabled = historyPage <= 1;
                 next.disabled = historyPage >= historyPages;
+                pageSize.value = historySize;
+                pageSize.disabled = !historyRange;
             }
         }
     }
@@ -421,7 +470,7 @@ function renderPos(view) {
         try {
             const result = await request('', values);
             billDialog.close();
-            await load(result.message, historyRange, false, historyPage, true);
+            await load(result.message, historyRange, false, historyPage);
         } catch (failure) {
             billError.textContent = failure.message;
         } finally {
@@ -440,6 +489,12 @@ function renderPos(view) {
     });
     previous.addEventListener('click', () => { if (!saving) load('', historyRange, true, historyPage - 1); });
     next.addEventListener('click', () => { if (!saving) load('', historyRange, true, historyPage + 1); });
+    pageSize.addEventListener('change', () => load('', historyRange, true, 1, pageSize.value));
+    newSale.addEventListener('click', startSale);
+    again.addEventListener('click', startSale);
+    cancelSale.addEventListener('click', () => saleDialog.close());
+    done.addEventListener('click', () => saleDialog.close());
+    saleDialog.addEventListener('cancel', event => { if (saving && !form.hidden) event.preventDefault(); });
     form.addEventListener('submit', async event => {
         event.preventDefault();
         if (saving) return;
@@ -454,17 +509,26 @@ function renderPos(view) {
         values.set('csrf', document.querySelector('.account input[name="csrf"]').value);
         error.textContent = '';
         saving = true;
+        cancelSale.disabled = true;
         update();
         try {
             const result = await request('', values);
-            fields.dpp.value = '';
+            if (!page.isConnected) return;
+            saleTitle.textContent = 'Penjualan tersimpan';
+            saleNumber.textContent = result.document_number;
+            again.disabled = true;
+            form.hidden = true;
+            success.hidden = false;
+            saleNumber.parentElement.focus();
             const date = values.get('sale_date');
             const range = date >= historyRange.start && date <= historyRange.end ? historyRange : { start: date, end: date };
-            await load(result.message, range);
+            await load('', range);
         } catch (failure) {
             error.textContent = failure.message;
         } finally {
             saving = false;
+            cancelSale.disabled = false;
+            again.disabled = !data.customers.length;
             if (data) update();
         }
     });

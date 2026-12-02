@@ -15,29 +15,47 @@ function pos_initial_bill_statuses()
     return array('TUNAI' => 'PAID', 'BANK' => 'PAID', 'QRIS' => 'PENDING', 'KREDIT' => 'OPEN');
 }
 
-function pos_history($start, $end, $page)
+function pos_validate_history_range($start, $end)
 {
     if (!is_string($start) || !is_string($end) || !po_valid_date($start) || !po_valid_date($end)) {
         throw new InvalidArgumentException('Tanggal awal dan akhir harus valid dengan format YYYY-MM-DD.');
     }
     if ($start > $end) throw new InvalidArgumentException('Tanggal awal tidak boleh melewati tanggal akhir.');
+}
+
+function pos_history($start, $end, $page, $size = '100')
+{
+    pos_validate_history_range($start, $end);
     $page = filter_var($page, FILTER_VALIDATE_INT, array('options' => array('min_range' => 1)));
     if ($page === false) throw new InvalidArgumentException('Nomor halaman tidak valid.');
+    if (!in_array($size, array('10', '20', '50', '100'), true)) {
+        throw new InvalidArgumentException('Jumlah baris per halaman tidak valid.');
+    }
+    $size = (int) $size;
 
     $result = array();
-    db_transaction(function () use ($start, $end, $page, &$result) {
+    db_transaction(function () use ($start, $end, $page, $size, &$result) {
         $total = (int) query('SELECT COUNT(*) AS total FROM pos_sales WHERE sale_date BETWEEN ? AND ?',
             array($start, $end))->fields['total'];
-        $size = 100;
         $pages = max(1, (int) ceil($total / $size));
         $page = min($page, $pages);
         $sales = array();
-        foreach (query("SELECT CAST(s.id AS CHAR) AS id, s.document_number, s.sale_date, s.customer_name, s.sale_type,
+        foreach (pos_history_rows($start, $end, $size, ($page - 1) * $size) as $row) {
+            $sales[] = $row;
+        }
+        $result = array('sales' => $sales, 'total' => $total, 'page' => $page, 'page_size' => $size, 'pages' => $pages);
+    });
+    return $result + array('date_from' => $start, 'date_to' => $end);
+}
+
+function pos_history_rows($start, $end, $size = null, $offset = 0)
+{
+    $sql = "SELECT CAST(s.id AS CHAR) AS id, s.document_number, s.sale_date, s.customer_name, s.sale_type,
         COALESCE(s.customer_category, c.category) AS customer_category,
         COALESCE(s.customer_pkp_status, CASE tax.account_code WHEN '210037' THEN 'PKP' WHEN '210038' THEN 'NON-PKP' END,
             c.pkp_status) AS customer_pkp_status,
         revenue.account_code AS sales_account_code, s.payment_method, s.transaction_description,
-        s.dpp, s.ppn, s.hpp, debit.account_code AS debit_account_code, a.name AS debit_account_name,
+        s.dpp, s.ppn, s.dpp + s.ppn AS gross, s.hpp, debit.account_code AS debit_account_code, a.name AS debit_account_name,
         CASE s.payment_method WHEN 'QRIS' THEN COALESCE(q.status, 'PENDING')
             WHEN 'KREDIT' THEN CASE WHEN r.open_amount = 0 THEN 'PAID' ELSE 'OPEN' END ELSE 'PAID' END AS bill_status,
         r.due_date, b.document_number AS bill_document_number
@@ -49,13 +67,9 @@ function pos_history($start, $end, $page)
         LEFT JOIN journal_lines revenue ON revenue.journal_id = s.journal_id AND revenue.line_number = 2
         LEFT JOIN journal_lines tax ON tax.journal_id = s.journal_id AND tax.account_code IN ('210037', '210038')
         LEFT JOIN coa_accounts a ON a.code = debit.account_code
-        WHERE s.sale_date BETWEEN ? AND ? ORDER BY s.sale_date DESC, s.id DESC LIMIT ? OFFSET ?",
-            array($start, $end, $size, ($page - 1) * $size)) as $row) {
-            $sales[] = $row;
-        }
-        $result = array('sales' => $sales, 'total' => $total, 'page' => $page, 'pages' => $pages);
-    });
-    return $result + array('date_from' => $start, 'date_to' => $end);
+        WHERE s.sale_date BETWEEN ? AND ? ORDER BY s.sale_date DESC, s.id DESC";
+    if ($size !== null) return query($sql . ' LIMIT ? OFFSET ?', array($start, $end, $size, $offset));
+    return query($sql, array($start, $end));
 }
 
 function pos_validate($input)
@@ -96,7 +110,8 @@ function pos_save($sale, $userId)
     $number = '';
     db_transaction(function () use ($sale, $userId, &$number) {
         query('SELECT id_user FROM `user` WHERE id_user = ? FOR UPDATE', array($userId));
-        $existing = query('SELECT document_number, recorded_by FROM pos_sales WHERE request_key = ? FOR SHARE', array($sale['key']))->fields;
+        $existing = query('SELECT document_number, recorded_by FROM pos_sales WHERE request_key = ? LOCK IN SHARE MODE',
+            array($sale['key']))->fields;
         if ($existing) {
             if ((string) $existing['recorded_by'] !== (string) $userId) throw new DomainException('Percobaan simpan tidak valid.');
             $number = $existing['document_number'];

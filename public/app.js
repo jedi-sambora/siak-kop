@@ -51,7 +51,7 @@
             const data = payload.data;
             title.textContent = data.title;
             description.textContent = data.description;
-            heading.classList.toggle('module-heading-inline', data.id === 'pembelian');
+            heading.classList.toggle('module-heading-inline', ['pembelian', 'pos', 'usp'].includes(data.id));
             document.title = data.title + ' · SIAK-KOP';
             document.querySelectorAll('[data-module]').forEach(link => {
                 if (link.dataset.module === data.id) link.setAttribute('aria-current', 'page');
@@ -67,6 +67,8 @@
                 renderPurchaseOrders(body);
             } else if (data.id === 'pos') {
                 renderPos(body);
+            } else if (data.id === 'usp') {
+                renderUsp(body);
             } else {
                 const panel = element('section', 'module-panel');
                 panel.append(element('h2', '', 'Modul belum tersedia'));
