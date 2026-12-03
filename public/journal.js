@@ -1,6 +1,4 @@
 function renderJournal(view) {
-    const dateInput = (name, label) => `<label>${label}<input name="${name}" type="text" required
-        placeholder="YYYY-MM-DD" pattern="[0-9]{4}-[0-9]{2}-[0-9]{2}" maxlength="10" autocomplete="off"></label>`;
     view.innerHTML = `
         <section class="module-panel" data-journal-module>
             <nav class="master-tabs" aria-label="Tampilan jurnal">
@@ -8,8 +6,8 @@ function renderJournal(view) {
                 <button type="button" data-view="ledger" aria-pressed="false">Buku Besar</button>
             </nav>
             <form class="coa-form journal-filters" data-filters>
-                ${dateInput('date_from', 'Dari tanggal')}
-                ${dateInput('date_to', 'Sampai tanggal')}
+                ${kendoDateField('journal', 'date_from', 'Dari tanggal')}
+                ${kendoDateField('journal', 'date_to', 'Sampai tanggal')}
                 <label>Unit usaha<select name="unit"></select></label>
                 <label>Tipe jurnal<select name="source"></select></label>
                 <label>Akun COA<select name="account"></select></label>
@@ -42,7 +40,7 @@ function renderJournal(view) {
                 <h2 id="journal-editor-title">Jurnal manual baru</h2>
                 <form>
                     <div class="coa-form">
-                        ${dateInput('journal_date', 'Tanggal jurnal')}
+                        ${kendoDateField('journal', 'journal_date', 'Tanggal jurnal')}
                         <label>Tipe jurnal<select name="source" required>
                             <option value="JU">Jurnal Umum (JU)</option>
                             <option value="ADJ">Penyesuaian (ADJ)</option>
@@ -81,6 +79,7 @@ function renderJournal(view) {
         </section>`;
 
     const root = view.querySelector('[data-journal-module]');
+    bindKendoDateFields(root);
     const find = selector => root.querySelector(selector);
     const filters = find('[data-filters]');
     const columns = find('[data-table] thead');

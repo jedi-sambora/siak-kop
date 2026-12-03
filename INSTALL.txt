@@ -245,3 +245,16 @@ Tahap 7 | Jurnal Umum & Buku Besar
    dan saldo akhir untuk satu akun. Pilih rentang dalam satu tahun buku.
    Saat difilter per unit, saldo awal COA masuk ke unit default akun.
    Simpan ke Excel mengunduh seluruh hasil filter dan memerlukan PHP ZIP.
+
+Tahap 8 | Neraca Saldo (TB)
+
+   Buka Neraca Saldo (menu 08) setelah migrasi 021. Accounting dan
+   Pengawas memiliki akses baca secara bawaan. Pilih periode dalam satu
+   tahun buku dan unit usaha bila diperlukan.
+
+   Saldo awal periode memuat saldo awal COA ditambah mutasi sebelum
+   tanggal awal periode pada tahun buku yang sama. Mutasi debit dan
+   kredit ditampilkan terpisah. Saldo akhir bersih masuk ke sisi debit
+   atau kredit sesuai tandanya. Untuk filter per unit, saldo awal COA
+   mengikuti unit default akun, sedangkan mutasi mengikuti unit jurnal.
+   Footer dan file Excel memuat total serta selisih debit dan kredit.

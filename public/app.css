@@ -193,7 +193,7 @@ button, input { font: inherit; }
 }
 .settlement-transfer-dialog h2:focus-visible { outline-offset: -3px; }
 .settlement-transfer-dialog form { padding: 0 var(--dialog-padding) var(--dialog-padding); }
-[data-journal-module] [hidden] { display: none; }
+[data-journal-module] [hidden], [data-trial-balance] [hidden] { display: none; }
 .coa-form.journal-filters { grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr)); }
 .journal-filters .coa-actions { align-self: end; justify-content: flex-start; }
 [data-journal-module] tfoot :is(th, td) {
@@ -204,6 +204,14 @@ button, input { font: inherit; }
     border-top: 1px solid var(--line);
     font-weight: 650;
 }
+.trial-balance-grid table { min-width: 69rem; }
+.trial-balance-grid thead { position: sticky; top: 0; z-index: 2; }
+.trial-balance-grid tfoot { position: sticky; bottom: 0; z-index: 1; background: #e5f3ef; font-weight: 650; }
+.trial-balance-grid :is(thead, tfoot) th { position: static; }
+.trial-balance-grid thead th[colspan] { text-align: center; }
+.trial-balance-grid tfoot th { background: inherit; }
+.trial-balance-grid tbody td:nth-child(2) { min-width: 13rem; }
+.book-year.trial-balance-warning { background: #fff3e1; color: #773815; }
 .journal-edit-lines { min-width: 42rem; }
 .journal-edit-lines :is(input, select) {
     width: 100%;
@@ -262,9 +270,9 @@ button, input { font: inherit; }
 .po-filters .iso-date-control input[type="text"] { width: 8rem; }
 .iso-date-control .iso-date-native { position: absolute; inset: 0; opacity: 0; pointer-events: none; }
 .iso-date-control button { padding-inline: .55rem; }
-.pos-date-picker { gap: 0; }
-.pos-date-picker .k-input-inner { border: 0; border-radius: 0; background: transparent; }
-.pos-date-picker button[hidden] { display: none; }
+.kendo-date-picker { gap: 0; }
+.kendo-date-picker .k-input-inner { border: 0; border-radius: 0; background: transparent; }
+.kendo-date-picker button[hidden] { display: none; }
 .pos-history-toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .5rem .85rem; margin-bottom: .5rem; }
 .pos-history-toolbar h2 { font-size: 1.15rem; padding-bottom: .45rem; }
 .pos-history-toolbar .coa-toolbar { margin: 0; }
