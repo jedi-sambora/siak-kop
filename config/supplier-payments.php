@@ -11,7 +11,7 @@ function po_payment_accounts($code = null)
     $sql = "SELECT code, name FROM coa_accounts WHERE category = 'ASET' AND code IN (?, ?, ?, ?, ?, ?, ?, ?)";
     if ($code !== null) {
         $codes[] = $code;
-        return query($sql . ' AND code = ? FOR SHARE', $codes)->fields;
+        return query($sql . ' AND code = ? LOCK IN SHARE MODE', $codes)->fields;
     }
     $accounts = array();
     foreach (query($sql . ' ORDER BY code', $codes) as $account) {

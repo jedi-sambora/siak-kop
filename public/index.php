@@ -25,7 +25,9 @@ if (!$user) {
     <?php if (feature_allows($user, 'users.manage')
         || (isset($modules['pembelian']) && module_allows($user, 'pembelian', $modules))
         || (isset($modules['pos']) && module_allows($user, 'pos', $modules))
-        || (isset($modules['usp']) && module_allows($user, 'usp', $modules))): ?>
+        || (isset($modules['usp']) && module_allows($user, 'usp', $modules))
+        || (isset($modules['jurnal']) && module_allows($user, 'jurnal', $modules))
+        || (isset($modules['neraca-saldo']) && module_allows($user, 'neraca-saldo', $modules))): ?>
         <link rel="stylesheet" href="asset.php/kendo/styles/kendo.common.min.css">
         <link rel="stylesheet" href="asset.php/kendo/styles/kendo.default.min.css">
     <?php endif; ?>
@@ -36,8 +38,13 @@ if (!$user) {
     <script src="customers.js" defer></script>
     <script src="items.js" defer></script>
     <script src="purchase-orders.js" defer></script>
+    <script src="date-picker.js?v=<?= (int) filemtime(__DIR__ . '/date-picker.js') ?>" defer></script>
+    <script src="idr-input.js?v=<?= (int) filemtime(__DIR__ . '/idr-input.js') ?>" defer></script>
     <script src="pos.js?v=<?= (int) filemtime(__DIR__ . '/pos.js') ?>" defer></script>
     <script src="usp.js?v=<?= (int) filemtime(__DIR__ . '/usp.js') ?>" defer></script>
+    <script src="settlement.js?v=<?= (int) filemtime(__DIR__ . '/settlement.js') ?>" defer></script>
+    <script src="journal.js?v=<?= (int) filemtime(__DIR__ . '/journal.js') ?>" defer></script>
+    <script src="trial-balance.js?v=<?= (int) filemtime(__DIR__ . '/trial-balance.js') ?>" defer></script>
     <script src="users.js" defer></script>
     <script src="app.js?v=<?= (int) filemtime(__DIR__ . '/app.js') ?>" defer></script>
 </head>
