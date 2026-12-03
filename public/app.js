@@ -62,7 +62,7 @@
             const data = payload.data;
             title.textContent = data.title;
             description.textContent = data.description;
-            heading.classList.toggle('module-heading-inline', ['pembelian', 'pos', 'usp', 'settlement', 'jurnal', 'neraca-saldo'].includes(data.id));
+            heading.classList.toggle('module-heading-inline', ['pembelian', 'pos', 'usp', 'settlement', 'jurnal', 'neraca-saldo', 'laporan', 'aging'].includes(data.id));
             document.title = data.title + ' · SIAK-KOP';
             document.querySelectorAll('[data-module]').forEach(link => {
                 if (link.dataset.module === data.id) link.setAttribute('aria-current', 'page');
@@ -86,6 +86,10 @@
                 renderJournal(body);
             } else if (data.id === 'neraca-saldo') {
                 renderTrialBalance(body);
+            } else if (data.id === 'laporan') {
+                renderFinancialStatements(body);
+            } else if (data.id === 'aging') {
+                renderAging(body);
             } else {
                 const panel = element('section', 'module-panel');
                 panel.append(element('h2', '', 'Modul belum tersedia'));

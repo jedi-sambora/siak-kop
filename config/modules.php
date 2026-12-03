@@ -15,7 +15,7 @@ $modules = array(
     'settlement' => array('QRIS & Ayat Silang', 'money-bill-transfer', 'Pencairan QRIS dan pemindahan dana antarunit.', array('ACCOUNTING'), array()),
     'jurnal' => array('Jurnal & Buku Besar', 'book', 'Jurnal transaksi, penyesuaian, dan mutasi akun.', array('ACCOUNTING', 'PAJAK'), array()),
     'neraca-saldo' => array('Neraca Saldo', 'scale-balanced', 'Saldo awal, mutasi, dan saldo akhir tiap akun.', array('ACCOUNTING', 'PENGAWAS'), array()),
-    'laporan' => array('SHU & Neraca', 'chart-column', 'Laporan hasil usaha dan neraca konsolidasi.', array('ACCOUNTING', 'PENGAWAS'), array()),
+    'laporan' => array('Neraca Laba Rugi', 'chart-column', 'Laporan hasil usaha dan neraca konsolidasi.', array('ACCOUNTING', 'PENGAWAS'), array()),
     'aging' => array('Aging AR & AP', 'clock', 'Umur piutang dan utang yang masih terbuka.', array('ACCOUNTING', 'PENGAWAS'), array())
 );
 

@@ -193,7 +193,7 @@ button, input { font: inherit; }
 }
 .settlement-transfer-dialog h2:focus-visible { outline-offset: -3px; }
 .settlement-transfer-dialog form { padding: 0 var(--dialog-padding) var(--dialog-padding); }
-[data-journal-module] [hidden], [data-trial-balance] [hidden] { display: none; }
+[data-journal-module] [hidden], [data-trial-balance] [hidden], [data-financial-statements] [hidden], [data-aging] [hidden] { display: none; }
 .coa-form.journal-filters { grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr)); }
 .journal-filters .coa-actions { align-self: end; justify-content: flex-start; }
 [data-journal-module] tfoot :is(th, td) {
@@ -212,6 +212,23 @@ button, input { font: inherit; }
 .trial-balance-grid tfoot th { background: inherit; }
 .trial-balance-grid tbody td:nth-child(2) { min-width: 13rem; }
 .book-year.trial-balance-warning { background: #fff3e1; color: #773815; }
+.statement-switch { display: flex; flex-wrap: wrap; gap: .5rem; }
+.statement-switch [aria-pressed="true"] { background: #e5f3ef; border-color: #9bbeb4; }
+.statement-grid table { min-width: 30rem; }
+.statement-grid thead th:last-child { text-align: end; }
+.statement-grid tbody th { position: static; background: transparent; font-weight: 400; white-space: normal; }
+.statement-grid .statement-section th { background: #eef2f6; font-weight: 650; }
+.statement-grid .statement-subtotal :is(th, td) { font-weight: 650; }
+.statement-grid .statement-total :is(th, td) { background: #e5f3ef; border-top: 1px solid var(--line); font-weight: 650; }
+.coa-form.aging-filters { grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 15rem)); }
+.aging-summary-heading { align-items: center; justify-content: space-between; }
+.aging-summary-heading h2 { margin: 0; }
+.aging-grid thead th { text-align: end; }
+.aging-grid thead th:first-child, .aging-grid [data-detail] thead th:not(:last-child) { text-align: start; }
+.aging-grid tbody th { position: static; background: transparent; }
+.aging-grid .aging-total :is(th, td) { background: #e5f3ef; font-weight: 650; }
+.aging-grid td.aging-difference { background: #fff3e1; color: #773815; font-weight: 650; }
+.aging-note { margin: .65rem 0 1rem; }
 .journal-edit-lines { min-width: 42rem; }
 .journal-edit-lines :is(input, select) {
     width: 100%;

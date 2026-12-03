@@ -258,3 +258,10 @@ Tahap 8 | Neraca Saldo (TB)
    atau kredit sesuai tandanya. Untuk filter per unit, saldo awal COA
    mengikuti unit default akun, sedangkan mutasi mengikuti unit jurnal.
    Footer dan file Excel memuat total serta selisih debit dan kredit.
+
+Tahap 9 | Neraca Laba Rugi
+
+     mysql -u root -p db_siak < database/022_financial_statements_menu.sql
+
+   Buka Neraca Laba Rugi (menu 09) di bawah Neraca Saldo (TB).
+   Menu ini berisi Perhitungan SHU dan Neraca Konsolidasi.

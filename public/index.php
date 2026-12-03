@@ -27,7 +27,9 @@ if (!$user) {
         || (isset($modules['pos']) && module_allows($user, 'pos', $modules))
         || (isset($modules['usp']) && module_allows($user, 'usp', $modules))
         || (isset($modules['jurnal']) && module_allows($user, 'jurnal', $modules))
-        || (isset($modules['neraca-saldo']) && module_allows($user, 'neraca-saldo', $modules))): ?>
+        || (isset($modules['neraca-saldo']) && module_allows($user, 'neraca-saldo', $modules))
+        || (isset($modules['laporan']) && module_allows($user, 'laporan', $modules))
+        || (isset($modules['aging']) && module_allows($user, 'aging', $modules))): ?>
         <link rel="stylesheet" href="asset.php/kendo/styles/kendo.common.min.css">
         <link rel="stylesheet" href="asset.php/kendo/styles/kendo.default.min.css">
     <?php endif; ?>
@@ -45,6 +47,8 @@ if (!$user) {
     <script src="settlement.js?v=<?= (int) filemtime(__DIR__ . '/settlement.js') ?>" defer></script>
     <script src="journal.js?v=<?= (int) filemtime(__DIR__ . '/journal.js') ?>" defer></script>
     <script src="trial-balance.js?v=<?= (int) filemtime(__DIR__ . '/trial-balance.js') ?>" defer></script>
+    <script src="financial-statements.js?v=<?= (int) filemtime(__DIR__ . '/financial-statements.js') ?>" defer></script>
+    <script src="aging.js?v=<?= (int) filemtime(__DIR__ . '/aging.js') ?>" defer></script>
     <script src="users.js" defer></script>
     <script src="app.js?v=<?= (int) filemtime(__DIR__ . '/app.js') ?>" defer></script>
 </head>
