@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/supplier-payments.php';
+require_once __DIR__ . '/fund-posting.php';
 
 function pos_close_bill($input, $userId, $canSettle)
 {
@@ -25,10 +26,6 @@ function pos_close_bill($input, $userId, $canSettle)
     if (!preg_match('/\A[^\p{C}]{0,80}\z/u', $reference)) {
         throw new InvalidArgumentException('Referensi pembayaran maksimal 80 karakter.');
     }
-    if ($settlement && !preg_match('/\A[0-9]{1,18}(?:\.[0-9]{1,2})?\z/', $fee)) {
-        throw new InvalidArgumentException('Isi potongan MDR yang valid, gunakan nol jika tanpa potongan.');
-    }
-    if (!$settlement) $fee = '0';
     $number = '';
     db_transaction(function () use ($id, $settlement, $date, $account, $reference, $fee, $userId, &$number) {
         $sale = query('SELECT document_number, sale_date, payment_method, customer_code FROM pos_sales WHERE id = ? FOR UPDATE',
@@ -45,33 +42,18 @@ function pos_close_bill($input, $userId, $canSettle)
             $bill = query('SELECT open_amount AS gross FROM pos_receivables WHERE sale_id = ? AND open_amount > 0 FOR UPDATE',
                 array($id))->fields;
         }
-        if (!$bill) throw new DomainException('Status tagihan sudah berubah. Muat ulang riwayat POS.');
+        if (!$bill) throw new DomainException('Status tagihan sudah berubah. Muat ulang daftar transaksi.');
         if (($settlement && $account === '110009') || !po_payment_accounts($account)) {
             throw new InvalidArgumentException($settlement ? 'Pilih akun bank tujuan.' : 'Pilih akun kas atau bank penerima.');
         }
-        $totals = query('SELECT CAST(? AS DECIMAL(20,2)) AS fee,
-            CAST(? AS DECIMAL(20,2)) - CAST(? AS DECIMAL(20,2)) AS net',
-            array($fee, $bill['gross'], $fee))->fields;
-        if ((float) $totals['net'] <= 0) throw new InvalidArgumentException('Potongan MDR harus lebih kecil dari nilai transaksi QRIS.');
-
+        $totals = $settlement ? fund_qris_totals($bill['gross'], $fee) : array('fee' => '0', 'net' => $bill['gross']);
         $kind = $settlement ? 'SETTLE_QRIS' : 'RECEIVE_AR';
         $source = $settlement ? 'POS_QRIS' : 'POS_AR';
         $number = next_document_number($settlement ? 'QRIS' : 'AR', substr($date, 0, 4), substr($date, 5, 2));
-        $entries = array(array($account, $totals['net'], '0'));
-        if ((float) $totals['fee'] > 0) $entries[] = array('510102', $totals['fee'], '0');
-        $entries[] = array($settlement ? '110011' : '110013', '0', $bill['gross']);
-        foreach ($entries as $entry) {
-            if (!query('SELECT code FROM coa_accounts WHERE code = ?', array($entry[0]))->fields) {
-                throw new DomainException('Akun jurnal ' . $entry[0] . ' belum tersedia di Master COA.');
-            }
-        }
-        query('INSERT INTO journal_entries (source_type, source_number, journal_date, description) VALUES (?, ?, ?, ?)',
-            array($source, $number, $date, ($settlement ? 'Settlement QRIS ' : 'Penerimaan piutang ') . $sale['document_number']));
-        $journalId = (string) db()->Insert_ID();
-        foreach ($entries as $index => $entry) {
-            query('INSERT INTO journal_lines (journal_id, line_number, account_code, debit, credit) VALUES (?, ?, ?, ?, ?)',
-                array_merge(array($journalId, $index + 1), $entry));
-        }
+        $entries = $settlement ? fund_qris_entries($account, $bill['gross'], $totals)
+            : array(array($account, $bill['gross'], '0'), array('110013', '0', $bill['gross']));
+        $journalId = post_fund_journal($source, $number, $date,
+            ($settlement ? 'Settlement QRIS ' : 'Penerimaan piutang ') . $sale['document_number'], $entries);
         query('INSERT INTO pos_bill_payments (sale_id, document_number, action_type, payment_date, account_code, gross,
             fee, net, payment_reference, journal_id, recorded_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
             array($id, $number, $kind, $date, $account, $bill['gross'], $totals['fee'], $totals['net'], $reference, $journalId, $userId));

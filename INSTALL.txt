@@ -214,3 +214,34 @@ Tahap 5 | Unit Simpan Pinjam
    potongan PPh, dan netto kas/bank pada rentang tanggal aktif.
    Simpan ke Excel mengunduh seluruh transaksi pada rentang tersebut dan
    memerlukan ekstensi PHP ZIP.
+
+Tahap 6 | Settlement QRIS & Ayat Silang
+
+     mysql -u root -p db_siak < database/020_settlement.sql
+
+   Buka QRIS & Ayat Silang (kode menu 06) dengan hak akses Settlement QRIS.
+   Antrean memuat penerimaan QRIS dari POS dan USP, termasuk transaksi USP
+   yang dicatat sebelum migrasi. Pilih bank tujuan, tanggal cair, dan MDR.
+   Pencairan memakai nominal bruto satu transaksi per bukti. Bukti cair
+   yang sudah dicatat dari Kasir POS ikut tampil di Riwayat pencairan QRIS.
+
+   Pemindahan dana mendukung antarrekening dalam satu unit dan antarunit.
+   Pilih akun kas/bank berbeda untuk pengirim dan penerima. Sistem membuat
+   bukti RAK dan empat baris jurnal dengan debit dan kredit yang sama di
+   akun perantara 110012. Nomor bukti QRIS dan RAK berurutan per bulan.
+
+Tahap 7 | Jurnal Umum & Buku Besar
+
+     mysql -u root -p db_siak < database/021_general_ledger.sql
+
+   Buka Jurnal Umum & GL (menu 07) dengan hak akses Jurnal & Buku Besar.
+   Accounting dapat membukukan jurnal umum JU dan penyesuaian ADJ pada
+   tahun buku aktif. Isi satu sisi debit atau kredit per baris dan pastikan
+   total debit sama dengan kredit. Jurnal otomatis tampil dari transaksi
+   asal. Pada Ayat Silang, dua baris awal milik unit pengirim dan dua baris
+   terakhir milik unit penerima.
+
+   Buku Besar menampilkan saldo sebelum periode, mutasi, saldo berjalan,
+   dan saldo akhir untuk satu akun. Pilih rentang dalam satu tahun buku.
+   Saat difilter per unit, saldo awal COA masuk ke unit default akun.
+   Simpan ke Excel mengunduh seluruh hasil filter dan memerlukan PHP ZIP.

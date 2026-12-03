@@ -61,7 +61,7 @@ button, input { font: inherit; }
 .network { color: #d2e6eb; font-size: .875rem; }
 .network i, .sidebar-footer i { margin-right: .4rem; }
 .login-content { display: grid; align-items: center; padding: clamp(1.5rem, 5vw, 3.4rem); }
-.login-form h2 { font-size: clamp(1.55rem, 3vw, 2.1rem); letter-spacing: -.035em; line-height: 1.2; }
+.login-form h2 { font-size: clamp(1.55rem, 3vw, 2.1rem); letter-spacing: -.035em; line-height: 1.2; padding: .7rem .9rem; border-radius: .55rem; }
 .login-form > p { margin: .7rem 0 1.7rem; }
 .login-form label { display: block; font-size: .9rem; font-weight: 650; margin-bottom: .4rem; }
 .login-form input:not([type=hidden]) {
@@ -149,6 +149,7 @@ button, input { font: inherit; }
 .coa-toolbar input { flex: 1; min-width: min(100%, 14rem); }
 .coa-toolbar .primary, .coa-actions .primary { width: auto; margin: 0; }
 .coa-download { display: inline-flex; align-items: center; text-decoration: none; }
+.coa-download[hidden] { display: none; }
 .coa-toolbar input, .coa-toolbar select, .coa-form input, .coa-form select { font: inherit; color: var(--ink); background: white; padding: .45rem .6rem; border: 1px solid #acb9c9; border-radius: .5rem; }
 .coa-scroll { overflow: auto; max-height: 36rem; border: 1px solid var(--line); border-radius: .55rem; margin-top: .5rem; }
 .coa-table { width: 100%; min-width: 58rem; border-spacing: 0; font-size: .875rem; }
@@ -157,8 +158,65 @@ button, input { font: inherit; }
 .coa-table tbody tr:nth-child(even) { background: #f8fafc; }
 .coa-table td.coa-number { text-align: end; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .coa-table.item-table { min-width: 34rem; }
-.coa-dialog { width: min(38rem, calc(100% - 2rem)); max-height: calc(100% - 2rem); border: 1px solid var(--line); border-radius: .8rem; color: var(--ink); padding: 1.3rem; }
+.coa-dialog {
+    --dialog-padding: 1.3rem;
+    width: min(38rem, calc(100% - 2rem));
+    max-height: calc(100% - 2rem);
+    border: 1px solid var(--line);
+    border-radius: .8rem;
+    color: var(--ink);
+    padding: var(--dialog-padding);
+}
+.coa-dialog > h2 {
+    margin: calc(-1 * var(--dialog-padding)) calc(-1 * var(--dialog-padding)) .65rem;
+    padding: .7rem var(--dialog-padding);
+}
+.login-form h2, .coa-dialog > h2, .kendo-confirm .k-dialog-titlebar {
+    background: var(--accent);
+    color: var(--paper);
+}
 .coa-dialog::backdrop { background: #10203999; }
+.coa-dialog.settlement-transfer-dialog {
+    position: fixed;
+    inset: 0;
+    margin: auto;
+    padding: 0;
+    translate:
+        clamp(calc((100% - 100vw) / 2), var(--transfer-x, 0px), calc((100vw - 100%) / 2))
+        clamp(calc((100% - 100dvh) / 2), var(--transfer-y, 0px), calc((100dvh - 100%) / 2));
+}
+.settlement-transfer-dialog h2 {
+    margin: 0;
+    cursor: move;
+    touch-action: none;
+    user-select: none;
+}
+.settlement-transfer-dialog h2:focus-visible { outline-offset: -3px; }
+.settlement-transfer-dialog form { padding: 0 var(--dialog-padding) var(--dialog-padding); }
+[data-journal-module] [hidden] { display: none; }
+.coa-form.journal-filters { grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr)); }
+.journal-filters .coa-actions { align-self: end; justify-content: flex-start; }
+[data-journal-module] tfoot :is(th, td) {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    background: #e5f3ef;
+    border-top: 1px solid var(--line);
+    font-weight: 650;
+}
+.journal-edit-lines { min-width: 42rem; }
+.journal-edit-lines :is(input, select) {
+    width: 100%;
+    font: inherit;
+    color: var(--ink);
+    border: 1px solid #acb9c9;
+    border-radius: .5rem;
+    padding: .45rem .6rem;
+    background: var(--paper);
+}
+.journal-edit-lines select { min-width: 16rem; }
+.journal-edit-lines input { min-width: 7rem; }
+.journal-edit-lines button { white-space: nowrap; }
 .po-dialog { width: min(68rem, calc(100% - 2rem)); }
 .po-lines select, .po-lines input { width: 100%; font: inherit; }
 .po-lines select { min-width: 14rem; }
@@ -192,6 +250,7 @@ button, input { font: inherit; }
 .kendo-confirm { inset: 0; width: min(27rem, calc(100% - 2rem)); height: fit-content; margin: auto; }
 .kendo-confirm::backdrop { background: #10203999; }
 .kendo-confirm .k-dialog-titlebar { position: static; width: auto; margin: 0; }
+.kendo-confirm .k-dialog-title { color: inherit; }
 .kendo-confirm .k-dialog-content { padding: 1rem; }
 .po-filters { align-items: flex-end; }
 .po-filters label { display: grid; gap: .2rem; font-size: .875rem; }
@@ -209,7 +268,6 @@ button, input { font: inherit; }
 .pos-history-toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .5rem .85rem; margin-bottom: .5rem; }
 .pos-history-toolbar h2 { font-size: 1.15rem; padding-bottom: .45rem; }
 .pos-history-toolbar .coa-toolbar { margin: 0; }
-.pos-history-toolbar .coa-download[hidden] { display: none; }
 .pos-history-toolbar .primary { width: auto; margin: 0 0 0 auto; }
 .pos-sale-dialog { width: min(50rem, calc(100% - 2rem)); }
 .pos-posted { margin: .65rem 0 1rem; }
@@ -238,7 +296,6 @@ button, input { font: inherit; }
 [data-usp-date] .iso-date-native { width: 100%; min-width: 0; }
 .usp-toolbar :is(label, input, button, a) { font-size: .875rem; white-space: nowrap; }
 .usp-toolbar :is(button, a) { padding: .35rem .55rem; }
-.usp-toolbar .coa-download[hidden] { display: none; }
 .usp-grid-content { max-height: 36rem; }
 .usp-grid-content table { min-width: 95rem; }
 .usp-grid-content thead th { position: sticky; top: 0; z-index: 1; white-space: nowrap; }

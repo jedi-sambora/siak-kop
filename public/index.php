@@ -36,8 +36,11 @@ if (!$user) {
     <script src="customers.js" defer></script>
     <script src="items.js" defer></script>
     <script src="purchase-orders.js" defer></script>
+    <script src="idr-input.js?v=<?= (int) filemtime(__DIR__ . '/idr-input.js') ?>" defer></script>
     <script src="pos.js?v=<?= (int) filemtime(__DIR__ . '/pos.js') ?>" defer></script>
     <script src="usp.js?v=<?= (int) filemtime(__DIR__ . '/usp.js') ?>" defer></script>
+    <script src="settlement.js?v=<?= (int) filemtime(__DIR__ . '/settlement.js') ?>" defer></script>
+    <script src="journal.js?v=<?= (int) filemtime(__DIR__ . '/journal.js') ?>" defer></script>
     <script src="users.js" defer></script>
     <script src="app.js?v=<?= (int) filemtime(__DIR__ . '/app.js') ?>" defer></script>
 </head>

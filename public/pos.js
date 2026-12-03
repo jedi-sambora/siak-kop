@@ -199,11 +199,6 @@ function renderPos(view) {
         const fraction = cents % 100n;
         return rupiah.format(cents / 100n) + (fraction ? ',' + String(fraction).padStart(2, '0') : '');
     }
-    function dppDecimal(value, maxDigits = 17) {
-        if (!/^(?:\d+|\d{1,3}(?:\.\d{3})+)(?:,\d{0,2})?$/.test(value)) return '';
-        const decimal = value.replace(/\./g, '').replace(/,$/, '').replace(',', '.');
-        return decimal.split('.')[0].length <= maxDigits ? decimal : '';
-    }
     async function request(query = '', values) {
         const response = await fetch('pos.php' + query, values ? {method:'POST', body:values} : {cache:'no-store'});
         if (response.status === 401) location.replace('login.php');
@@ -215,7 +210,7 @@ function renderPos(view) {
         values.forEach(value => { row.insertCell().textContent = value; });
     }
     function update() {
-        const dpp = scaled(dppDecimal(fields.dpp.value), 2);
+        const dpp = scaled(parseIdrInput(fields.dpp.value, 17), 2);
         const tax = ((dpp * scaled(data.rate, 6) + 5000000000n) / 10000000000n) * 100n;
         const hpp = ((dpp * 80n + 5000n) / 10000n) * 100n;
         select('[data-tax]').textContent = money(tax);
@@ -319,7 +314,7 @@ function renderPos(view) {
     }
 
     function updateBillNet() {
-        const amount = dppDecimal(billFields.fee.value, 18);
+        const amount = parseIdrInput(billFields.fee.value, 18);
         const fee = scaled(amount, 2);
         select('[data-bill-net]').textContent = amount && fee < bill.gross ? money(bill.gross - fee) : '—';
     }
@@ -421,28 +416,15 @@ function renderPos(view) {
             }
         }
     }
-    function formatIdr(input, event, maxDigits) {
-        const value = input.value;
-        const paste = event.inputType === 'insertFromPaste' || event.inputType === 'insertFromDrop';
-        const localized = paste ? value.trim().replace(/^Rp\s*/i, '') : value;
-        const digits = localized.replace(/\./g, '');
-        if ((!paste || dppDecimal(localized, maxDigits)) && /^\d*(?:,\d{0,2})?$/.test(digits)
-            && digits.split(',')[0].length <= maxDigits) {
-            const [whole, decimals] = digits.split(',');
-            const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-            const formatted = decimals === undefined ? grouped : (grouped || '0') + ',' + decimals;
-            if (value !== formatted) input.value = formatted;
-        }
-    }
     fields.dpp.addEventListener('input', event => {
         const input = fields.dpp;
-        formatIdr(input, event, 17);
-        input.setCustomValidity(!input.value || scaled(dppDecimal(input.value), 2) > 0n ? '' :
+        formatIdrInput(event, 17);
+        input.setCustomValidity(!input.value || scaled(parseIdrInput(input.value, 17), 2) > 0n ? '' :
             'Masukkan DPP lebih dari nol, misalnya 12.500,50.');
     });
     form.addEventListener('input', () => { if (data) update(); });
     billFields.fee.addEventListener('input', event => {
-        formatIdr(billFields.fee, event, 18);
+        formatIdrInput(event, 18);
         updateBillNet();
     });
     billClose.addEventListener('click', () => billDialog.close());
@@ -451,7 +433,7 @@ function renderPos(view) {
         event.preventDefault();
         if (!bill || bill.sale.bill_payment || billSave.disabled) return;
         const date = billFields.payment_date.value;
-        const fee = bill.qris ? dppDecimal(billFields.fee.value, 18) : '0';
+        const fee = bill.qris ? parseIdrInput(billFields.fee.value, 18) : '0';
         if (date < bill.sale.sale_date || date > data.today) {
             billError.textContent = 'Tanggal harus di antara tanggal penjualan dan hari ini.';
             return;
@@ -498,7 +480,7 @@ function renderPos(view) {
     form.addEventListener('submit', async event => {
         event.preventDefault();
         if (saving) return;
-        const amount = dppDecimal(fields.dpp.value);
+        const amount = parseIdrInput(fields.dpp.value, 17);
         if (scaled(amount, 2) <= 0n || !fields.transaction_description.value.trim()) {
             error.textContent = 'Isi keterangan transaksi dan DPP lebih dari nol.';
             return;
