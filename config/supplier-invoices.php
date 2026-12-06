@@ -63,13 +63,13 @@ function po_post_invoice($input, $user)
             $count++;
             $qty = $returns[$line['sku']] ?? null;
             if (!is_string($qty) || !preg_match('/\A[0-9]{1,6}(?:\.[0-9]{1,3})?\z/', $qty)
-                || receipt_quantity_milli($qty) > receipt_quantity_milli($line['received_qty'])) {
+                || inventory_quantity_milli($qty) > inventory_quantity_milli($line['received_qty'])) {
                 throw new InvalidArgumentException('Qty Retur ' . $line['sku'] . ' harus antara nol dan Qty Terima.');
             }
-            if (receipt_quantity_milli($qty) > 0) {
+            if (inventory_quantity_milli($qty) > 0) {
                 query('SELECT sku FROM items WHERE sku = ? FOR UPDATE', array($line['sku']));
-                if (!inventory_has_quantity($line['sku'], $line['unit_code'], $qty)) {
-                    throw new InvalidArgumentException('Stok ' . $line['sku'] . ' tidak mencukupi untuk retur.');
+                if (!inventory_has_quantity($line['sku'], $line['unit_code'], $qty, $date)) {
+                    throw new InvalidArgumentException('Stok ' . $line['sku'] . ' tidak mencukupi pada atau setelah tanggal retur.');
                 }
                 $returnRows[(int) $line['line_number']] = $qty;
             }
