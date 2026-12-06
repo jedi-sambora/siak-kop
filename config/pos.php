@@ -1,7 +1,4 @@
 <?php
-require_once __DIR__ . '/inventory.php';
-
-const POS_HPP_PERCENT = 80;
 
 function pos_sale_types()
 {
@@ -85,7 +82,7 @@ function pos_validate($input)
     $date = $input['sale_date'] ?? '';
     $description = isset($input['transaction_description']) && is_string($input['transaction_description'])
         ? trim($input['transaction_description']) : '';
-    $lines = $input['lines'] ?? '';
+    $dpp = $input['dpp'] ?? '';
     if (!is_string($key) || !preg_match('/\A[a-f0-9]{32}\z/', $key)
         || !is_string($code) || !preg_match('/\A[A-Z0-9][A-Z0-9-]{0,31}\z/', $code)
         || !is_string($type) || !isset(pos_sale_types()[$type])
@@ -101,30 +98,11 @@ function pos_validate($input)
     if (!preg_match('/\A[^\p{C}]{1,240}\z/u', $description)) {
         throw new InvalidArgumentException('Isi keterangan transaksi, maksimal 240 karakter.');
     }
-    return array('key' => $key, 'customer' => $code, 'type' => $type, 'payment' => $payment,
-        'date' => $date, 'description' => $description,
-        'lines' => purchase_validate_lines(is_string($lines) ? json_decode($lines, true) : null));
-}
-
-function pos_save_lines($id, $date, $lines)
-{
-    // Lock items in SKU order, while preserving their original order on the receipt.
-    uasort($lines, static function ($left, $right) {
-        return strcmp($left['sku'], $right['sku']);
-    });
-    foreach ($lines as $index => $line) {
-        $item = query('SELECT sku, name, unit FROM items WHERE sku = ? AND active = 1 FOR UPDATE',
-            array($line['sku']))->fields;
-        if (!$item) {
-            throw new InvalidArgumentException('Barang ' . $line['sku'] . ' tidak ditemukan atau nonaktif.');
-        }
-        if (!inventory_has_quantity($item['sku'], $item['unit'], $line['quantity'], $date)) {
-            throw new InvalidArgumentException('Stok ' . $item['sku'] . ' tidak mencukupi pada atau setelah tanggal penjualan.');
-        }
-        query('INSERT INTO pos_sale_lines (sale_id, line_number, sku, item_name, unit_code, quantity, unit_price)
-            VALUES (?, ?, ?, ?, ?, ?, ?)',
-            array($id, $index + 1, $item['sku'], $item['name'], $item['unit'], $line['quantity'], $line['unit_price']));
+    if (!is_string($dpp) || !preg_match('/\A[0-9]{1,17}(?:\.[0-9]{1,2})?\z/', $dpp) || (float) $dpp <= 0) {
+        throw new InvalidArgumentException('Nilai DPP harus lebih dari nol dengan maksimal dua desimal.');
     }
+    return array('key' => $key, 'customer' => $code, 'type' => $type, 'payment' => $payment,
+        'date' => $date, 'description' => $description, 'dpp' => $dpp);
 }
 
 function pos_save($sale, $userId)
@@ -132,8 +110,7 @@ function pos_save($sale, $userId)
     $number = '';
     db_transaction(function () use ($sale, $userId, &$number) {
         query('SELECT id_user FROM `user` WHERE id_user = ? FOR UPDATE', array($userId));
-        // The user lock serializes retries. A locking read here can lock the gap for unrelated new request keys.
-        $existing = query('SELECT document_number, recorded_by FROM pos_sales WHERE request_key = ?',
+        $existing = query('SELECT document_number, recorded_by FROM pos_sales WHERE request_key = ? LOCK IN SHARE MODE',
             array($sale['key']))->fields;
         if ($existing) {
             if ((string) $existing['recorded_by'] !== (string) $userId) throw new DomainException('Percobaan simpan tidak valid.');
@@ -150,32 +127,17 @@ function pos_save($sale, $userId)
         if ($credit && ($customer['category'] === 'UMUM' || !(int) $customer['credit_allowed'])) {
             throw new InvalidArgumentException('Customer ini tidak diizinkan bertransaksi kredit.');
         }
+        $totals = query('SELECT CAST(? AS DECIMAL(20,2)) AS dpp,
+            CAST(ROUND(CAST(? AS DECIMAL(20,2)) * CAST(? AS DECIMAL(9,6)) / 100, 0) AS DECIMAL(20,2)) AS ppn,
+            CAST(ROUND(CAST(? AS DECIMAL(20,2)) * 0.80, 0) AS DECIMAL(20,2)) AS hpp',
+            array($sale['dpp'], $sale['dpp'], po_ppn_rate(), $sale['dpp']))->fields;
         $number = next_document_number('POS', substr($date, 0, 4), substr($date, 5, 2));
         query('INSERT INTO pos_sales (document_number, request_key, sale_date, customer_code, customer_name,
-            customer_category, customer_pkp_status, sale_type, payment_method, transaction_description, recorded_by)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            customer_category, customer_pkp_status, sale_type, payment_method, transaction_description, dpp, ppn, hpp, recorded_by)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
             array($number, $sale['key'], $date, $customer['code'], $customer['name'], $customer['category'], $customer['pkp_status'],
-                $sale['type'], $sale['payment'], $sale['description'], $userId));
+                $sale['type'], $sale['payment'], $sale['description'], $totals['dpp'], $totals['ppn'], $totals['hpp'], $userId));
         $id = (string) db()->Insert_ID();
-        pos_save_lines($id, $date, $sale['lines']);
-        $totals = query('SELECT CAST(SUM(line_total) AS DECIMAL(20,2)) AS dpp,
-            CAST(ROUND(SUM(line_total) * CAST(? AS DECIMAL(9,6)) / 100, 0) AS DECIMAL(20,2)) AS ppn
-            FROM pos_sale_lines WHERE sale_id = ?', array(po_ppn_rate(), $id))->fields;
-        if ($totals['dpp'] === '0.00') {
-            throw new InvalidArgumentException('Total DPP rincian harus lebih dari nol setelah pembulatan.');
-        }
-
-        // Differences of cumulative rounded costs keep total stock value equal to the journal HPP.
-        query("INSERT INTO inventory_movements (source_type, source_number, source_line, movement_date, sku, unit_code, quantity, dpp)
-            SELECT 'POS', ?, line_number, ?, sku, unit_code, -quantity,
-                ROUND((running_dpp - line_total) * 0.01 * ?, 0) - ROUND(running_dpp * 0.01 * ?, 0)
-            FROM (
-                SELECT line_number, sku, unit_code, quantity, line_total,
-                    SUM(line_total) OVER (ORDER BY line_number ROWS UNBOUNDED PRECEDING) AS running_dpp
-                FROM pos_sale_lines WHERE sale_id = ?
-            ) AS stock", array($number, $date, POS_HPP_PERCENT, POS_HPP_PERCENT, $id));
-        $totals['hpp'] = query("SELECT CAST(-SUM(dpp) AS DECIMAL(20,2)) AS hpp
-            FROM inventory_movements WHERE source_type = 'POS' AND source_number = ?", array($number))->fields['hpp'];
         $gross = query('SELECT CAST(? AS DECIMAL(20,2)) + CAST(? AS DECIMAL(20,2)) AS total', array($totals['dpp'], $totals['ppn']))->fields['total'];
         if ($credit) {
             $limit = query('SELECT COALESCE(SUM(open_amount), 0) + CAST(? AS DECIMAL(20,2)) <= CAST(? AS DECIMAL(14,2)) AS enough
@@ -206,8 +168,7 @@ function pos_save($sale, $userId)
             query('INSERT INTO journal_lines (journal_id, line_number, account_code, debit, credit) VALUES (?, ?, ?, ?, ?)',
                 array_merge(array($journal, $index + 1), $entry));
         }
-        query('UPDATE pos_sales SET dpp = ?, ppn = ?, hpp = ?, journal_id = ? WHERE id = ?',
-            array($totals['dpp'], $totals['ppn'], $totals['hpp'], $journal, $id));
+        query('UPDATE pos_sales SET journal_id = ? WHERE id = ?', array($journal, $id));
         audit($userId, 'POS_SALE', $number);
     });
     return $number;

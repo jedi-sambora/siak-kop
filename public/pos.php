@@ -53,16 +53,6 @@ try {
             $sale['lines'][] = $line;
         }
         $sale['journal'] = po_journal_lines($sale['journal_id']);
-        $stock = query("SELECT COUNT(*) AS total, COUNT(l.sale_id) AS matched,
-            -SUM(m.dpp) = (SELECT COALESCE(SUM(credit - debit), 0) FROM journal_lines
-                WHERE journal_id = ? AND account_code = '110017') AS balanced
-            FROM inventory_movements m LEFT JOIN pos_sale_lines l
-                ON l.sale_id = ? AND l.line_number = m.source_line AND l.sku = m.sku
-                AND l.unit_code = m.unit_code AND l.quantity = -m.quantity AND m.movement_date = ?
-            WHERE m.source_type = 'POS' AND m.source_number = ?",
-            array($sale['journal_id'], $id, $sale['sale_date'], $sale['document_number']))->fields;
-        $sale['inventory_reconciled'] = count($sale['lines']) === (int) $stock['total']
-            && (int) $stock['total'] === (int) $stock['matched'] && (bool) $stock['balanced'];
         $sale['bill_payment'] = pos_bill_payment($id);
         unset($sale['journal_id']);
         json_reply(200, $sale);
@@ -93,12 +83,7 @@ try {
             FROM pos_receivables GROUP BY customer_code) r ON r.customer_code = c.code ORDER BY c.code') as $row) {
         $customers[] = $row;
     }
-    $items = array();
-    foreach (query('SELECT sku, name, unit FROM items WHERE active = 1 ORDER BY sku') as $row) {
-        $items[] = $row;
-    }
-    json_reply(200, $result + array('today' => $today, 'rate' => po_ppn_rate(), 'hpp_percent' => POS_HPP_PERCENT,
-        'customers' => $customers, 'items' => $items,
+    json_reply(200, $result + array('today' => $today, 'rate' => po_ppn_rate(), 'customers' => $customers,
         'bill_statuses' => pos_initial_bill_statuses(), 'can_settle' => $canSettle, 'bill_accounts' => po_payment_accounts()));
 } catch (InvalidArgumentException $error) {
     json_reply(422, array('error' => $error->getMessage()));

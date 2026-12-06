@@ -1,9 +1,14 @@
 <?php
-require_once __DIR__ . '/inventory.php';
 
 function po_can_receive($user)
 {
     return in_array($user['role_code'], array('ACCOUNTING', 'GUDANG_TOKO'), true);
+}
+
+function receipt_quantity_milli($quantity)
+{
+    $parts = explode('.', $quantity, 2);
+    return (int) $parts[0] * 1000 + (int) str_pad($parts[1] ?? '', 3, '0');
 }
 
 function po_receive($input, $user)
@@ -50,10 +55,10 @@ function po_receive($input, $user)
             $lineCount++;
             $qty = $quantities[$line['sku']] ?? null;
             if (!is_string($qty) || !preg_match('/\A[0-9]{1,6}(?:\.[0-9]{1,3})?\z/', $qty)
-                || inventory_quantity_milli($qty) > inventory_quantity_milli($line['quantity'])) {
+                || receipt_quantity_milli($qty) > receipt_quantity_milli($line['quantity'])) {
                 throw new InvalidArgumentException('Qty Terima untuk ' . $line['sku'] . ' harus antara nol dan Qty PO, maksimal tiga desimal.');
             }
-            if (inventory_quantity_milli($qty) > 0) {
+            if (receipt_quantity_milli($qty) > 0) {
                 $received[(int) $line['line_number']] = $qty;
             }
         }

@@ -29,26 +29,10 @@ function renderPos(view) {
                             <option>PAID</option><option>OPEN</option><option>PENDING</option>
                         </select></label>
                         <label>Keterangan transaksi<input name="transaction_description" maxlength="240" required></label>
+                        <label>Nilai DPP Penjualan (Rp)<input name="dpp" inputmode="decimal" placeholder="Contoh: 125.000" required></label>
                     </div>
-                    <div class="coa-actions"><h3>Rincian barang</h3>
-                        <button type="button" class="secondary" data-add-sale-line>Tambah barang</button>
-                    </div>
-                    <div class="coa-scroll" tabindex="0" role="region" aria-label="Rincian barang penjualan">
-                        <table class="coa-table po-lines"><thead><tr>
-                            <th scope="col">Barang</th><th scope="col">Qty</th><th scope="col">Harga satuan sebelum PPN</th>
-                            <th scope="col">Subtotal</th><th scope="col">Aksi</th>
-                        </tr></thead><tbody data-sale-lines></tbody></table>
-                    </div>
-                    <template data-sale-line-template>
-                        <tr><td><select data-sku aria-label="Barang" required></select></td>
-                            <td><input data-quantity type="number" aria-label="Qty" min="0.001" max="999999.999" step="0.001" value="1" required></td>
-                            <td><input data-price inputmode="decimal" aria-label="Harga satuan sebelum PPN" required></td>
-                            <td class="coa-number" data-subtotal></td>
-                            <td><button type="button" class="secondary" data-remove-line>Hapus</button></td></tr>
-                    </template>
                     <p class="muted" data-credit hidden></p>
                     <div class="coa-totals">
-                        <div><span>DPP</span><strong data-dpp></strong></div>
                         <div><span>PPN</span><strong data-tax></strong></div><div><span>Total bruto</span><strong data-total></strong></div>
                         <div><span>HPP</span><strong data-hpp></strong></div>
                     </div>
@@ -93,8 +77,7 @@ function renderPos(view) {
             <button type="button" class="secondary" data-retry hidden>Muat ulang</button>
             <dialog class="coa-dialog po-dialog" data-sale-detail aria-labelledby="pos-detail-title">
                 <h2 id="pos-detail-title"></h2><p class="muted" data-detail></p><p data-detail-description></p>
-                <p class="error" data-detail-stock-warning hidden></p>
-                <div class="coa-scroll" data-detail-items role="region" aria-label="Rincian barang penjualan" tabindex="0" hidden>
+                <div class="coa-scroll" data-legacy-lines role="region" aria-label="Rincian barang transaksi lama" tabindex="0" hidden>
                     <table class="coa-table"><thead><tr><th scope="col">Barang</th><th scope="col">Satuan</th><th scope="col">Qty</th>
                     <th scope="col">Harga</th><th scope="col">Subtotal</th></tr></thead><tbody data-detail-lines></tbody></table>
                 </div>
@@ -144,8 +127,6 @@ function renderPos(view) {
     const saleTitle = select('#pos-sale-title');
     const form = select('[data-sale-form]');
     const fields = form.elements;
-    const saleRows = select('[data-sale-lines]');
-    const addLine = select('[data-add-sale-line]');
     const newSale = select('[data-new-sale]');
     const cancelSale = select('[data-sale-cancel]');
     const success = select('[data-sale-success]');
@@ -204,39 +185,10 @@ function renderPos(view) {
     function cells(row, values) {
         values.forEach(value => { row.insertCell().textContent = value; });
     }
-
-    function saleLines() {
-        return Array.from(saleRows.rows, row => ({
-            sku: row.querySelector('[data-sku]').value,
-            quantity: row.querySelector('[data-quantity]').value,
-            unit_price: parseIdrInput(row.querySelector('[data-price]').value, 9)
-        }));
-    }
-
-    function appendSaleLine() {
-        const row = select('[data-sale-line-template]').content.firstElementChild.cloneNode(true);
-        const sku = row.querySelector('[data-sku]');
-        sku.add(new Option('Pilih barang', ''));
-        for (const item of data.items) sku.add(new Option(`${item.sku} — ${item.name} (${item.unit})`, item.sku));
-        row.querySelector('[data-price]').addEventListener('input', event => formatIdrInput(event, 9));
-        row.querySelector('[data-remove-line]').addEventListener('click', () => {
-            row.remove();
-            update();
-        });
-        saleRows.append(row);
-        return sku;
-    }
-
     function update() {
-        let dpp = 0n;
-        saleLines().forEach((line, index) => {
-            const subtotal = (scaled(line.quantity, 3) * scaled(line.unit_price, 2) + 500n) / 1000n;
-            saleRows.rows[index].querySelector('[data-subtotal]').textContent = money(subtotal);
-            dpp += subtotal;
-        });
+        const dpp = scaled(parseIdrInput(fields.dpp.value, 17), 2);
         const tax = ((dpp * scaled(data.rate, 6) + 5000000000n) / 10000000000n) * 100n;
-        const hpp = ((dpp * BigInt(data.hpp_percent) + 5000n) / 10000n) * 100n;
-        select('[data-dpp]').textContent = money(dpp);
+        const hpp = ((dpp * 80n + 5000n) / 10000n) * 100n;
         select('[data-tax]').textContent = money(tax);
         select('[data-total]').textContent = money(dpp + tax);
         select('[data-hpp]').textContent = money(hpp);
@@ -250,15 +202,12 @@ function renderPos(view) {
         const credit = select('[data-credit]');
         credit.hidden = fields.payment_method.value !== 'KREDIT';
         if (!credit.hidden) credit.textContent = 'Sisa limit kredit ' + money(scaled(customer.available_credit, 2));
-        addLine.disabled = saving || saleRows.rows.length >= 100 || !data.items.length;
-        for (const control of saleRows.querySelectorAll('input, select, button')) control.disabled = saving;
-        save.disabled = saving || dpp === 0n || !data.customers.length;
+        save.disabled = saving || !data.customers.length;
     }
     function startSale() {
         key = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
         form.reset();
-        saleRows.replaceChildren();
-        appendSaleLine();
+        fields.dpp.setCustomValidity('');
         fields.sale_date.value = data.today;
         fields.customer_code.value = data.customers.some(customer => customer.code === 'CUST-000') ? 'CUST-000' : '';
         error.textContent = '';
@@ -276,12 +225,7 @@ function renderPos(view) {
         if (sale.qris_status) info.push('QRIS ' + sale.qris_status);
         select('[data-detail]').textContent = info.join(' · ');
         select('[data-detail-description]').textContent = sale.transaction_description;
-        select('[data-detail-items]').hidden = !sale.lines.length;
-        const warning = select('[data-detail-stock-warning]');
-        warning.hidden = sale.inventory_reconciled;
-        warning.textContent = sale.lines.length
-            ? 'Mutasi stok, rincian barang, atau nilai jurnal Persediaan tidak cocok untuk transaksi ini.'
-            : 'Rincian barang tidak tercatat untuk transaksi ini. Periksa dokumen sumber sebelum rekonsiliasi stok.';
+        select('[data-legacy-lines]').hidden = !sale.lines.length;
         const details = select('[data-detail-lines]');
         details.replaceChildren();
         sale.lines.forEach(line => cells(details.insertRow(), [line.sku + ' — ' + line.item_name, line.unit_code,
@@ -418,7 +362,7 @@ function renderPos(view) {
                 fields.customer_code.replaceChildren(new Option('Pilih customer', ''));
                 data.customers.forEach(customer => fields.customer_code.add(new Option(customer.code + ' — ' + customer.name, customer.code)));
                 if (data.customers.some(customer => customer.code === customerCode)) fields.customer_code.value = customerCode;
-                newSale.disabled = !data.customers.length || !data.items.length;
+                newSale.disabled = !data.customers.length;
                 update();
             }
             historyRange = { start: result.date_from, end: result.date_to };
@@ -434,8 +378,7 @@ function renderPos(view) {
             exportLink.href = 'pos.php?' + new URLSearchParams({export: 'xlsx', date_from: historyRange.start, date_to: historyRange.end});
             exportLink.hidden = false;
             renderSales(result.sales);
-            feedback.textContent = [message, result.sales.length ? '' : 'Belum ada penjualan pada rentang ini.',
-                data.items.length ? '' : 'Tambahkan barang aktif di Master Barang sebelum mencatat penjualan.'].filter(Boolean).join(' ');
+            feedback.textContent = [message, result.sales.length ? '' : 'Belum ada penjualan pada rentang ini.'].filter(Boolean).join(' ');
         } catch (failure) {
             if (!page.isConnected || current !== listRequest) return;
             feedback.textContent = [message, failure.message].filter(Boolean).join(' ');
@@ -449,9 +392,11 @@ function renderPos(view) {
             }
         }
     }
-    addLine.addEventListener('click', () => {
-        appendSaleLine().focus();
-        update();
+    fields.dpp.addEventListener('input', event => {
+        const input = fields.dpp;
+        formatIdrInput(event, 17);
+        input.setCustomValidity(!input.value || scaled(parseIdrInput(input.value, 17), 2) > 0n ? '' :
+            'Masukkan DPP lebih dari nol, misalnya 12.500,50.');
     });
     form.addEventListener('input', () => { if (data) update(); });
     billFields.fee.addEventListener('input', event => {
@@ -511,18 +456,13 @@ function renderPos(view) {
     form.addEventListener('submit', async event => {
         event.preventDefault();
         if (saving) return;
-        const lines = saleLines();
-        if (!lines.length || lines.some(line => !line.sku || scaled(line.quantity, 3) <= 0n || scaled(line.unit_price, 2) <= 0n)
-            || !fields.transaction_description.value.trim()) {
-            error.textContent = 'Isi keterangan transaksi dan periksa barang, qty, serta harga satuan.';
-            return;
-        }
-        if (new Set(lines.map(line => line.sku)).size !== lines.length) {
-            error.textContent = 'Gunakan satu baris untuk setiap SKU.';
+        const amount = parseIdrInput(fields.dpp.value, 17);
+        if (scaled(amount, 2) <= 0n || !fields.transaction_description.value.trim()) {
+            error.textContent = 'Isi keterangan transaksi dan DPP lebih dari nol.';
             return;
         }
         const values = new FormData(form);
-        values.set('lines', JSON.stringify(lines));
+        values.set('dpp', amount);
         values.set('request_key', key);
         values.set('csrf', document.querySelector('.account input[name="csrf"]').value);
         error.textContent = '';
@@ -546,7 +486,7 @@ function renderPos(view) {
         } finally {
             saving = false;
             cancelSale.disabled = false;
-            again.disabled = !data.customers.length || !data.items.length;
+            again.disabled = !data.customers.length;
             if (data) update();
         }
     });
