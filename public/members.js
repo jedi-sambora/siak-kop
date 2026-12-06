@@ -37,6 +37,8 @@ function renderMembers(view) {
     const grid = select('.coa-scroll');
     const header = select('thead tr');
     const body = select('tbody');
+    const pager = createMasterPager(render);
+    grid.after(pager.element);
     const dialog = select('dialog');
     const form = select('form');
     const formFields = select('.coa-form');
@@ -145,7 +147,7 @@ function renderMembers(view) {
             header.append(cell);
         });
         body.replaceChildren();
-        rows.forEach(row => {
+        pager.slice(rows).forEach(row => {
             const tr = body.insertRow();
             const values = statusMode ? [row.kd_sts, row.nm_sts] :
                 [row.code, row.name, row.department, names.get(row.kd_sts) || row.kd_sts, money.format(row.loan_limit)];
@@ -167,6 +169,7 @@ function renderMembers(view) {
     async function load(message) {
         if (!view.isConnected) return;
         data = null;
+        pager.element.hidden = true;
         add.disabled = switchMode.disabled = retry.hidden = true;
         body.replaceChildren();
         feedback.textContent = 'Memuat data…';
@@ -185,6 +188,10 @@ function renderMembers(view) {
         }
     }
 
+    const filterFromStart = () => {
+        pager.reset();
+        render();
+    };
     switchMode.addEventListener('click', () => {
         statusMode = !statusMode;
         heading.textContent = statusMode ? 'Master Status Keanggotaan' : 'Master Anggota';
@@ -194,10 +201,10 @@ function renderMembers(view) {
         search.value = '';
         search.placeholder = statusMode ? 'Cari kode atau nama status' : 'Cari kode, nama, atau departemen';
         grid.setAttribute('aria-label', statusMode ? 'Tabel status keanggotaan' : 'Tabel anggota');
-        render();
+        filterFromStart();
     });
-    search.addEventListener('input', () => render());
-    filter.addEventListener('change', () => render());
+    search.addEventListener('input', filterFromStart);
+    filter.addEventListener('change', filterFromStart);
     add.addEventListener('click', () => open(null));
     retry.addEventListener('click', () => load());
     cancel.addEventListener('click', () => dialog.close());

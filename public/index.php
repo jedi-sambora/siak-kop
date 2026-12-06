@@ -21,6 +21,7 @@ if (!$user) {
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>SIAK-KOP</title>
+    <link rel="icon" type="image/png" sizes="64x64" href="favicon.png">
     <link rel="stylesheet" href="asset.php/fa/css/all.min.css">
     <?php if (feature_allows($user, 'users.manage')
         || (isset($modules['pembelian']) && module_allows($user, 'pembelian', $modules))
@@ -34,11 +35,12 @@ if (!$user) {
         <link rel="stylesheet" href="asset.php/kendo/styles/kendo.default.min.css">
     <?php endif; ?>
     <link rel="stylesheet" href="app.css?v=<?= (int) filemtime(__DIR__ . '/app.css') ?>">
-    <script src="coa.js" defer></script>
-    <script src="suppliers.js" defer></script>
-    <script src="members.js" defer></script>
-    <script src="customers.js" defer></script>
-    <script src="items.js" defer></script>
+    <script src="master-pagination.js?v=<?= (int) filemtime(__DIR__ . '/master-pagination.js') ?>" defer></script>
+    <script src="coa.js?v=<?= (int) filemtime(__DIR__ . '/coa.js') ?>" defer></script>
+    <script src="suppliers.js?v=<?= (int) filemtime(__DIR__ . '/suppliers.js') ?>" defer></script>
+    <script src="members.js?v=<?= (int) filemtime(__DIR__ . '/members.js') ?>" defer></script>
+    <script src="customers.js?v=<?= (int) filemtime(__DIR__ . '/customers.js') ?>" defer></script>
+    <script src="items.js?v=<?= (int) filemtime(__DIR__ . '/items.js') ?>" defer></script>
     <script src="purchase-orders.js" defer></script>
     <script src="date-picker.js?v=<?= (int) filemtime(__DIR__ . '/date-picker.js') ?>" defer></script>
     <script src="idr-input.js?v=<?= (int) filemtime(__DIR__ . '/idr-input.js') ?>" defer></script>

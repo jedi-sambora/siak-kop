@@ -161,6 +161,10 @@ button, input { font: inherit; }
 .coa-download[hidden] { display: none; }
 .coa-toolbar input, .coa-toolbar select, .coa-form input, .coa-form select { font: inherit; color: var(--ink); background: white; padding: .45rem .6rem; border: 1px solid #acb9c9; border-radius: .5rem; }
 .coa-scroll { overflow: auto; max-height: 36rem; border: 1px solid var(--line); border-radius: .55rem; margin-top: .5rem; }
+.master-pager:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: .65rem; }
+.master-pager label { margin-inline-start: auto; }
+.master-pager select { font: inherit; color: inherit; padding: .25rem .4rem; }
+.master-pager button:disabled { cursor: default; color: var(--muted); background: var(--canvas); }
 .coa-table { width: 100%; min-width: 58rem; border-spacing: 0; font-size: .875rem; }
 .coa-table th, .coa-table td { padding: .55rem .65rem; text-align: start; border-bottom: 1px solid var(--line); }
 .coa-table th { position: sticky; top: 0; background: #eef3f8; white-space: nowrap; }

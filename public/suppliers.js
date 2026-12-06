@@ -42,6 +42,8 @@ function renderSuppliers(view) {
     const retry = view.querySelector('[data-retry]');
     const status = view.querySelector('[role="status"]');
     const tbody = view.querySelector('tbody');
+    const pager = createMasterPager(render);
+    view.querySelector('.coa-scroll').after(pager.element);
     const dialog = view.querySelector('dialog');
     const form = dialog.querySelector('form');
     const error = form.querySelector('[role="alert"]');
@@ -85,7 +87,7 @@ function renderSuppliers(view) {
         const rows = data.rows.filter(row => (!filter.value || row.pkp_status === filter.value) &&
             [row.code, row.name, row.npwp].some(value => value.toLocaleLowerCase('id-ID').includes(term)));
         tbody.replaceChildren();
-        rows.forEach(row => {
+        pager.slice(rows).forEach(row => {
             const tr = tbody.insertRow();
             const values = [row.code, row.name, row.npwp, row.pkp_status, percent.format(row.ppn_percent) + '%',
                 row.payment_days + ' hari', row.address, row.contact, currency.format(row.payable_open)];
@@ -105,6 +107,7 @@ function renderSuppliers(view) {
     async function load(message) {
         if (!view.isConnected) return;
         data = null;
+        pager.element.hidden = true;
         status.textContent = 'Memuat supplier…';
         tbody.replaceChildren();
         add.disabled = retry.hidden = true;
@@ -119,8 +122,12 @@ function renderSuppliers(view) {
         }
     }
 
-    search.addEventListener('input', () => render());
-    filter.addEventListener('change', () => render());
+    const filterFromStart = () => {
+        pager.reset();
+        render();
+    };
+    search.addEventListener('input', filterFromStart);
+    filter.addEventListener('change', filterFromStart);
     retry.addEventListener('click', () => load());
     add.addEventListener('click', () => open(null));
     cancel.addEventListener('click', () => dialog.close());

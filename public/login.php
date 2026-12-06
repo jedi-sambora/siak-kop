@@ -43,6 +43,7 @@ try {
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>Masuk · SIAK-KOP</title>
+    <link rel="icon" type="image/png" sizes="64x64" href="favicon.png">
     <link rel="stylesheet" href="asset.php/fa/css/all.min.css">
     <link rel="stylesheet" href="app.css?v=<?= (int) filemtime(__DIR__ . '/app.css') ?>">
     <script src="login.js" defer></script>
