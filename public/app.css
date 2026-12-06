@@ -97,6 +97,15 @@ button, input { font: inherit; }
 .secondary { background: var(--paper); color: var(--ink); border: 1px solid #b9c6d4; }
 .secondary:hover { background: var(--canvas); }
 .error { background: #fff0ee; color: #8b2c24; padding: .7rem .85rem; border-radius: .5rem; }
+.reset-content { max-width: 44rem; }
+.reset-content > * + * { margin-top: .9rem; }
+.reset-content summary { cursor: pointer; }
+.reset-content table { margin-top: .5rem; border-collapse: collapse; font-size: .9rem; }
+.reset-content th, .reset-content td { padding: .25rem .6rem; border-bottom: 1px solid var(--line); text-align: start; }
+.reset-content .reset-checkbox { display: flex; gap: .5rem; align-items: baseline; margin-bottom: 1rem; }
+.reset-content .reset-checkbox input { width: auto; margin: 0; }
+.reset-danger { background: #992d24; border-color: #992d24; }
+.reset-danger:hover { background: #772119; }
 
 .workspace { display: grid; grid-template: "sidebar topbar" auto "sidebar main" 1fr / 15.5rem minmax(0, 1fr); min-height: 100vh; }
 .workspace.menu-hidden { grid-template: "topbar" auto "main" 1fr / minmax(0, 1fr); }

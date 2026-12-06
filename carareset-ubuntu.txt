@@ -1,0 +1,115 @@
+CARA RESET TRANSAKSI SIAK-KOP (UBUNTU / LINUX)
+=============================================
+
+Reset ini menghapus transaksi semua tahun buku: penjualan POS, pembelian,
+USP, transfer dana, jurnal manual, mutasi stok, nomor dokumen, dan audit
+transaksi. Data master, pengguna, pengaturan, saldo awal COA, dan pokok
+pinjaman USP tetap dipertahankan.
+
+PERINGATAN:
+- Tindakan ini PERMANEN. Pastikan backup sudah dibuat.
+- Hentikan semua penulisan transaksi dan pekerjaan terjadwal sebelum reset
+  (matikan cron/systemd timer, tutup akses pengguna).
+- Jangan jalankan lewat GUI (phpMyAdmin/Adminer). Perintah SOURCE hanya
+  dikenali oleh klien mysql/mariadb di command line.
+
+Asumsi di bawah: proyek berada di /var/www/siak-kop. Sesuaikan bila beda.
+
+
+LANGKAH 0 - BACKUP DATABASE
+---------------------------
+Jalankan dari terminal:
+
+    cd /var/www/siak-kop
+    mysqldump -u root -p --single-transaction --routines --events --triggers \
+        --result-file=db_siak-before-go-live.sql db_siak
+
+Jika memakai autentikasi socket root (tanpa password):
+
+    sudo mysqldump --single-transaction --routines --events --triggers \
+        --result-file=db_siak-before-go-live.sql db_siak
+
+Pastikan file backup ada dan cukup besar:
+
+    ls -lh db_siak-before-go-live.sql
+
+
+LANGKAH 1 - MASUK FOLDER PROYEK
+-------------------------------
+    cd /var/www/siak-kop
+
+
+LANGKAH 2 - BUKA KLIEN MYSQL
+----------------------------
+Salah satu sesuai instalasi:
+
+    sudo mysql db_siak
+    # atau
+    mysql -u root -p db_siak
+    # atau (MariaDB)
+    mariadb -u root -p db_siak
+
+Prompt akan berubah menjadi:
+
+    MariaDB [db_siak]>
+    atau
+    mysql>
+
+
+LANGKAH 3 - JALANKAN RESET
+--------------------------
+Ketik satu per satu, tekan Enter tiap baris:
+
+    SET @siak_go_live_database = 'db_siak';
+    SET @siak_go_live_confirmation = 'HAPUS_TRANSAKSI';
+    SOURCE bin/clear-transactions-for-go-live.sql;
+
+
+LANGKAH 4 - PERIKSA HASIL
+--------------------------
+Pastikan output menampilkan:
+
+    mode = RESET SELESAI
+
+dan seluruh baris transaksi bernilai 0, misalnya:
+
+    supplier_payments      0
+    supplier_invoices      0
+    goods_receipts         0
+    purchase_order_lines   0
+    purchase_orders        0
+    pos_bill_payments      0
+    pos_receivables        0
+    pos_qris_queue         0
+    pos_sale_lines         0
+    pos_sales              0
+    usp_qris_settlements   0
+    usp_transactions       0
+    fund_transfers         0
+    manual_journals        0
+    inventory_movements    0
+    journal_lines          0
+    journal_entries        0
+    document_sequences     0
+    audit_log (transaksi)  0
+
+
+LANGKAH 5 - KELUAR
+------------------
+    exit
+
+
+CATATAN
+-------
+- Jalankan dari folder proyek agar path bin/clear-transactions-for-go-live.sql
+  ditemukan.
+- Pratinjau saja (tanpa menghapus): jalankan SOURCE tanpa mengatur
+  @siak_go_live_confirmation. Output akan menampilkan mode PRATINJAU.
+- Jika prosedur gagal di tengah jalan dalam mode batch, hapus prosedur
+  siak_go_live_clear_transactions yang tersisa sebelum mencoba ulang:
+      DROP PROCEDURE IF EXISTS siak_go_live_clear_transactions;
+- Konfigurasi koneksi aplikasi memakai variabel lingkungan SIAK_DB_HOST,
+  SIAK_DB_PORT, SIAK_DB_NAME, SIAK_DB_USER, SIAK_DB_PASSWORD (dan opsional
+  SIAK_DB_SOCKET). Pastikan nilainya sesuai database target sebelum reset.
+- Setelah reset, periksa kembali saldo awal COA dan mulai posting ulang.
+- Nomor dokumen dimulai ulang dari awal; ID AUTO_INCREMENT tetap berjalan.
