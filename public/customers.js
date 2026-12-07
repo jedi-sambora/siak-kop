@@ -52,6 +52,8 @@ function renderCustomers(view) {
     const retry = select('[data-retry]');
     const status = select('[role="status"]');
     const body = select('tbody');
+    const pager = createMasterPager(render);
+    select('.coa-scroll').after(pager.element);
     const dialog = select('dialog');
     const form = select('form');
     const fields = form.elements;
@@ -123,7 +125,7 @@ function renderCustomers(view) {
         const rows = data.rows.filter(row => (!filter.value || filter.value === row.category) &&
             [row.code, row.name, row.npwp].some(value => value.toLocaleLowerCase('id-ID').includes(term)));
         body.replaceChildren();
-        rows.forEach(row => {
+        pager.slice(rows).forEach(row => {
             const tr = body.insertRow();
             const values = [row.code, row.name, categories[row.category], row.pkp_status, row.npwp,
                 money.format(row.credit_limit), row.payment_days + ' hari', Number(row.credit_allowed) ? 'Ya' : 'Tidak',
@@ -144,6 +146,7 @@ function renderCustomers(view) {
     async function load(message) {
         if (!view.isConnected) return;
         data = null;
+        pager.element.hidden = true;
         add.disabled = retry.hidden = true;
         body.replaceChildren();
         status.textContent = 'Memuat customer…';
@@ -158,8 +161,12 @@ function renderCustomers(view) {
         }
     }
 
-    search.addEventListener('input', () => { if (data) render(); });
-    filter.addEventListener('change', () => { if (data) render(); });
+    const filterFromStart = () => {
+        pager.reset();
+        if (data) render();
+    };
+    search.addEventListener('input', filterFromStart);
+    filter.addEventListener('change', filterFromStart);
     add.addEventListener('click', () => open(null));
     retry.addEventListener('click', () => load());
     cancel.addEventListener('click', () => dialog.close());

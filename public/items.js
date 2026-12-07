@@ -39,6 +39,8 @@ function renderItems(view) {
     const header = select('thead tr');
     const grid = select('.coa-scroll');
     const body = select('tbody');
+    const pager = createMasterPager(render);
+    grid.after(pager.element);
     const dialog = select('dialog');
     const form = dialog.querySelector('form');
     const fields = form.elements;
@@ -91,7 +93,7 @@ function renderItems(view) {
             header.append(cell);
         });
         body.replaceChildren();
-        visible.forEach(item => {
+        pager.slice(visible).forEach(item => {
             const row = body.insertRow();
             const values = unitMode ? [item.code, item.name] :
                 [item.sku, item.name, item.unit + ' — ' + item.unit_name, Number(item.active) ? 'Aktif' : 'Nonaktif'];
@@ -112,6 +114,7 @@ function renderItems(view) {
     async function load(message) {
         if (!view.isConnected) return;
         data = null;
+        pager.element.hidden = true;
         mode.disabled = add.disabled = retry.hidden = true;
         body.replaceChildren();
         status.textContent = unitMode ? 'Memuat satuan…' : 'Memuat barang…';
@@ -128,6 +131,10 @@ function renderItems(view) {
         }
     }
 
+    const filterFromStart = () => {
+        pager.reset();
+        render();
+    };
     mode.addEventListener('click', () => {
         unitMode = !unitMode;
         select('.coa-heading h2').textContent = unitMode ? 'Master Satuan' : 'Master Barang';
@@ -138,10 +145,10 @@ function renderItems(view) {
         search.setAttribute('aria-label', unitMode ? 'Cari satuan' : 'Cari barang');
         grid.setAttribute('aria-label', unitMode ? 'Daftar satuan' : 'Daftar barang');
         filter.hidden = unitMode;
-        render();
+        filterFromStart();
     });
-    search.addEventListener('input', () => render());
-    filter.addEventListener('change', () => render());
+    search.addEventListener('input', filterFromStart);
+    filter.addEventListener('change', filterFromStart);
     add.addEventListener('click', () => open(null));
     retry.addEventListener('click', () => load());
     cancel.addEventListener('click', () => dialog.close());

@@ -104,11 +104,14 @@ const renderMasterData = (() => {
         const status = node('p', '', 'coa-feedback');
         status.setAttribute('role', 'status');
         const content = node('div');
-        panel.append(status, content);
+        let applyFilters;
+        const pager = createMasterPager(() => applyFilters());
+        panel.append(status, content, pager.element);
         let searchValue = '', categoryValue = '', unitValue = '';
 
         async function load(message) {
             if (!panel.isConnected) return;
+            pager.element.hidden = true;
             status.textContent = 'Memuat COA…';
             try {
                 const data = await coaRequest();
@@ -164,7 +167,7 @@ const renderMasterData = (() => {
                 scroll.append(table);
                 content.append(heading, totals, controls, resultCount, scroll);
 
-                function applyFilters() {
+                applyFilters = () => {
                     searchValue = search.value;
                     categoryValue = category.value;
                     unitValue = unit.value;
@@ -174,7 +177,7 @@ const renderMasterData = (() => {
                         (!unitValue || row.default_unit === unitValue) &&
                         (row.code.includes(term) || row.name.toLocaleLowerCase('id-ID').includes(term)));
                     rows.replaceChildren();
-                    visible.forEach(row => {
+                    pager.slice(visible).forEach(row => {
                         const tr = rows.insertRow();
                         Object.keys(labels).forEach(key => {
                             const monetary = key === 'debit' || key === 'credit';
@@ -188,11 +191,15 @@ const renderMasterData = (() => {
                         tr.insertCell().append(edit);
                     });
                     resultCount.textContent = visible.length ? visible.length + ' dari ' + data.rows.length + ' akun' : 'Tidak ada akun yang cocok.';
-                }
+                };
 
-                search.addEventListener('input', applyFilters);
-                category.addEventListener('change', applyFilters);
-                unit.addEventListener('change', applyFilters);
+                const filterFromStart = () => {
+                    pager.reset();
+                    applyFilters();
+                };
+                search.addEventListener('input', filterFromStart);
+                category.addEventListener('change', filterFromStart);
+                unit.addEventListener('change', filterFromStart);
                 applyFilters();
             } catch (failure) {
                 if (!panel.isConnected) return;

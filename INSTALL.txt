@@ -265,3 +265,26 @@ Tahap 9 | Neraca Laba Rugi
 
    Buka Neraca Laba Rugi (menu 09) di bawah Neraca Saldo (TB).
    Menu ini berisi Perhitungan SHU dan Neraca Konsolidasi.
+
+Persiapan go-live | Reset Transaksi
+
+   Selesaikan migrasi, buat backup database target, lalu batasi akses
+   aplikasi ke petugas reset dan hentikan pekerjaan yang menulis transaksi.
+   Atur sementara SIAK_GO_LIVE_RESET_DB pada proses PHP web agar nilainya
+   sama persis dengan nama database target (misalnya db_siak).
+
+   Buka halaman Reset Transaksi sebagai Super Admin / Accounting dengan
+   akses Kelola Pengguna. Penghapusan di halaman tersebut hanya aktif
+   ketika SIAK_GO_LIVE_RESET_DB diatur. Untuk Alias /siak-kop yang
+   mengarah ke public/, buka /siak-kop/reset_tr.php. Pada XAMPP tanpa
+   Alias, URL tersebut mengarahkan ke /siak-kop/public/reset_tr.php.
+
+   Periksa server, nama database, dan jumlah baris di pratinjau.
+   Centang konfirmasi backup dan penghentian penulisan, ketik
+   HAPUS_TRANSAKSI, lalu masukkan kata sandi akun.
+
+   Reset mengosongkan transaksi semua tahun buku, mutasi stok, jurnal,
+   dan nomor dokumen. Master, pengguna, pengaturan, serta saldo awal
+   COA dan pinjaman USP dipertahankan. Periksa jumlah baris menjadi nol.
+   Hapus SIAK_GO_LIVE_RESET_DB dari proses PHP web sebelum membuka
+   kembali aplikasi untuk pengguna dan melanjutkan pekerjaan terjadwal.
