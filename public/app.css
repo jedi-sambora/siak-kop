@@ -259,7 +259,9 @@ button, input { font: inherit; }
 .po-lines select, .po-lines input { width: 100%; font: inherit; }
 .po-lines select { min-width: 14rem; }
 .po-lines input { min-width: 6rem; }
-.po-row-actions { display: flex; flex-wrap: wrap; gap: .35rem; }
+.po-actions-dialog { width: min(23rem, calc(100% - 2rem)); }
+.po-action-list { display: grid; gap: .35rem; margin-bottom: .75rem; }
+.po-action-list button { text-align: start; }
 .coa-table.po-receipt-lines { min-width: 35rem; }
 .po-receipt-lines input { width: 7rem; font: inherit; }
 .coa-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: .65rem; margin: 1rem 0; }
@@ -313,6 +315,7 @@ button, input { font: inherit; }
 .po-grid { margin: .5rem 0; }
 .po-grid-content { overflow-x: auto; }
 .po-grid-content table { min-width: 55rem; }
+.purchase-order-grid-content :is(th, td) { white-space: nowrap; }
 .pos-grid-content { max-height: 36rem; }
 .pos-grid-content table { min-width: 118rem; }
 .pos-grid-content th { position: sticky; top: 0; z-index: 1; }

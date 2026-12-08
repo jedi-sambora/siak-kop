@@ -23,14 +23,13 @@ function renderPurchaseOrders(view) {
         </form>
         <p class="muted" role="status"></p>
         <div class="k-widget k-grid po-grid" data-grid>
-            <div class="po-grid-content" tabindex="0" role="region" aria-label="Daftar PO">
+            <div class="po-grid-content purchase-order-grid-content" tabindex="0" role="region" aria-label="Daftar PO">
                 <table><thead class="k-grid-header"><tr>
                     <th class="k-header" scope="col">No. PO</th><th class="k-header" scope="col">Tanggal PO</th>
                     <th class="k-header" scope="col">No. BAPB</th>
                     <th class="k-header" scope="col">Supplier</th><th class="k-header" scope="col">Status</th>
                     <th class="k-header" scope="col">DPP</th><th class="k-header" scope="col">Estimasi PPN</th>
                     <th class="k-header" scope="col">Total</th><th class="k-header" scope="col">Aksi</th>
-                    <th class="k-header" scope="col" data-cancellation-column hidden>Pembatalan</th>
                 </tr></thead><tbody data-orders></tbody></table>
             </div>
             <nav class="k-pager-wrap k-grid-pager po-pager" aria-label="Halaman daftar PO">
@@ -164,6 +163,13 @@ function renderPurchaseOrders(view) {
                 </div>
             </form>
         </dialog>
+        <dialog class="coa-dialog po-actions-dialog" id="po-actions-dialog" aria-labelledby="po-actions-title">
+            <h2 id="po-actions-title"></h2>
+            <div class="po-action-list" data-order-actions></div>
+            <form class="coa-actions" method="dialog">
+                <button type="submit" class="secondary">Tutup</button>
+            </form>
+        </dialog>
         <dialog class="k-widget k-window k-dialog kendo-confirm" data-cancel-po role="alertdialog"
             aria-labelledby="po-cancel-title" aria-describedby="po-cancel-message">
             <form method="dialog">
@@ -209,6 +215,9 @@ function renderPurchaseOrders(view) {
     const paymentClose = paymentForm.querySelector('[data-close-payment]');
     const paymentError = paymentForm.querySelector('[role="alert"]');
     const paymentFields = paymentForm.elements;
+    const actionsDialog = select('#po-actions-dialog');
+    const actionsTitle = select('#po-actions-title');
+    const actions = select('[data-order-actions]');
     const confirmation = select('[data-cancel-po]');
     const form = dialog.querySelector('form');
     const fields = form.elements;
@@ -312,12 +321,7 @@ function renderPurchaseOrders(view) {
         }
     }
 
-    function addCancellationCell(row, order) {
-        const cell = row.insertCell();
-        if (order.status !== 'DRAFT_PO') {
-            cell.textContent = '—';
-            return;
-        }
+    function cancellationAction(order) {
         const button = document.createElement('button');
         button.type = 'button';
         button.className = 'secondary';
@@ -325,11 +329,12 @@ function renderPurchaseOrders(view) {
         button.setAttribute('aria-label', 'Batalkan ' + order.document_number);
         button.addEventListener('click', () => {
             if (cancelling) return;
+            actionsDialog.close();
             pendingCancel = order;
             select('#po-cancel-message').textContent = 'Batalkan ' + order.document_number + '? PO ini tidak bisa diedit lagi.';
             confirmation.showModal();
         });
-        cell.append(button);
+        return button;
     }
 
     function totals() {
@@ -630,21 +635,43 @@ function renderPurchaseOrders(view) {
         button.textContent = label;
         button.addEventListener('click', async () => {
             if (opening) return;
-            opening = button.disabled = true;
+            actionsDialog.close();
+            opening = true;
             try {
                 const detail = await request('?id=' + encodeURIComponent(order.id));
                 if (view.isConnected) show(detail);
             } catch (failure) {
                 feedback.textContent = failure.message;
             } finally {
-                opening = button.disabled = false;
+                opening = false;
             }
         });
         return button;
     }
 
+    function openOrderActions(order) {
+        if (opening) return;
+        actionsTitle.textContent = 'Aksi · ' + order.document_number;
+        const draft = order.status === 'DRAFT_PO';
+        actions.replaceChildren(orderAction(order, draft ? 'Edit draf' : 'Lihat PO', open));
+        if (draft && data.can_receive) actions.append(orderAction(order, 'Terima barang', openReceipt));
+        if (['RECEIVED_GR', 'INVOICED', 'PAID'].includes(order.status)) {
+            actions.append(orderAction(order, 'Lihat BAPB', openReceipt));
+        }
+        if (order.status === 'RECEIVED_GR' && data.can_invoice) {
+            actions.append(orderAction(order, 'Catat invoice', openInvoice));
+        }
+        if (order.status === 'INVOICED' || order.status === 'PAID') {
+            actions.append(orderAction(order, 'Lihat invoice', openInvoice));
+        }
+        if (order.status === 'INVOICED' && data.can_pay) actions.append(orderAction(order, 'Lunasi', openPayment));
+        if (order.status === 'PAID') actions.append(orderAction(order, 'Lihat pelunasan', openPayment));
+        if (draft && data.can_cancel) actions.append(cancellationAction(order));
+        actionsDialog.showModal();
+    }
+
     function render(message, filtered) {
-        select('[data-cancellation-column]').hidden = !data.can_cancel;
+        actionsDialog.close();
         orders.replaceChildren();
         data.orders.forEach((order, index) => {
             const row = orders.insertRow();
@@ -654,24 +681,15 @@ function renderPurchaseOrders(view) {
                 .forEach(value => { row.insertCell().textContent = value; });
             row.insertCell().textContent = statusLabels[order.status] || order.status;
             [dpp, ppn, dpp + ppn].forEach(value => { row.insertCell().textContent = currency(value); });
-            const actions = document.createElement('div');
-            actions.className = 'po-row-actions';
-            const draft = order.status === 'DRAFT_PO';
-            actions.append(orderAction(order, draft ? 'Edit draf' : 'Lihat PO', open));
-            if (draft && data.can_receive) actions.append(orderAction(order, 'Terima barang', openReceipt));
-            if (['RECEIVED_GR', 'INVOICED', 'PAID'].includes(order.status)) {
-                actions.append(orderAction(order, 'Lihat BAPB', openReceipt));
-            }
-            if (order.status === 'RECEIVED_GR' && data.can_invoice) {
-                actions.append(orderAction(order, 'Catat invoice', openInvoice));
-            }
-            if (order.status === 'INVOICED' || order.status === 'PAID') {
-                actions.append(orderAction(order, 'Lihat invoice', openInvoice));
-            }
-            if (order.status === 'INVOICED' && data.can_pay) actions.append(orderAction(order, 'Lunasi', openPayment));
-            if (order.status === 'PAID') actions.append(orderAction(order, 'Lihat pelunasan', openPayment));
-            row.insertCell().append(actions);
-            if (data.can_cancel) addCancellationCell(row, order);
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'secondary';
+            button.textContent = 'Aksi';
+            button.setAttribute('aria-label', 'Aksi ' + order.document_number);
+            button.setAttribute('aria-haspopup', 'dialog');
+            button.setAttribute('aria-controls', actionsDialog.id);
+            button.addEventListener('click', () => openOrderActions(order));
+            row.insertCell().append(button);
         });
         previous.disabled = data.page <= 1;
         next.disabled = data.page >= data.pages;
