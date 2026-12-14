@@ -45,6 +45,38 @@ SIAK-KOP | Tahap 1
    melihat tab COA. Barang menjadi bagian kelima setelah COA, Supplier,
    Anggota, dan Customer.
 
+   Untuk XAMPP Windows dengan proyek di C:\xampp\htdocs\siak-kop,
+   tambahkan konfigurasi berikut ke C:\xampp\apache\conf\httpd.conf
+   atau ke VirtualHost yang melayani localhost. Jika sudah ada Alias
+   untuk /siak-kop, perbarui Alias tersebut.
+
+     Alias "/siak-kop" "C:/xampp/htdocs/siak-kop/public"
+
+     <Directory "C:/xampp/htdocs/siak-kop">
+         Require all denied
+     </Directory>
+
+     <Directory "C:/xampp/htdocs/siak-kop/public">
+         Options -Indexes
+         AllowOverride None
+         DirectoryIndex index.php
+         AcceptPathInfo On
+         Require all granted
+     </Directory>
+
+   Letakkan folder library di C:\xampp\htdocs\library, sejajar dengan
+   folder siak-kop. Jalankan pemeriksaan konfigurasi dari Command Prompt:
+
+     C:\xampp\apache\bin\httpd.exe -t
+
+   Setelah muncul Syntax OK, restart Apache dari XAMPP Control Panel.
+   Buka http://localhost/siak-kop/ dan muat ulang dengan Ctrl+F5. Untuk
+   memeriksa Jurnal Umum & Buku Besar, buka http://localhost/siak-kop/journal.js
+   dan pastikan responsnya HTTP 200. Jika masih 503, periksa file yang
+   ditunjuk oleh ErrorLog di konfigurasi Apache pada waktu permintaan
+   tersebut. Jika yang gagal adalah journal.php, periksa responsnya di
+   tab Network dan cari entri SIAK-KOP Jurnal di log PHP/Apache.
+
 Tahap 2 | COA dan saldo awal
 
    Untuk instalasi baru, jalankan database/003_coa.sql setelah migrasi
@@ -235,6 +267,25 @@ Tahap 6 | Settlement QRIS & Ayat Silang
 Tahap 7 | Jurnal Umum & Buku Besar
 
      mysql -u root -p db_siak < database/021_general_ledger.sql
+
+   Jika journal.php mengembalikan 503 setelah impor dump MySQL 8 ke
+   XAMPP, pilih db_siak di phpMyAdmin dan periksa view jurnal:
+
+     SELECT VERSION();
+     SELECT * FROM journal_postings LIMIT 1;
+
+   Dump MySQL 8 dapat menyimpan collation utf8mb4_0900_ai_ci saat membuat
+   view. MariaDB yang tidak mendukung collation tersebut dapat gagal
+   mengimpor definisi view. Jika journal_postings hilang atau tidak
+   valid setelah impor, jalankan ulang database/021_general_ledger.sql
+   pada db_siak. Migrasi ini membuat tabel manual_journals jika belum
+   ada dan membangun ulang view tanpa menghapus transaksi. Dari CMD:
+
+     C:\xampp\mysql\bin\mysql.exe -h 127.0.0.1 -P 3306 -u root -p db_siak < "C:\xampp\htdocs\siak-kop\database\021_general_ledger.sql"
+
+   Jalankan ulang SELECT ke journal_postings untuk verifikasi. Jika
+   view sudah bisa dibaca tetapi journal.php masih 503, periksa entri
+   SIAK-KOP Jurnal pada log PHP/Apache.
 
    Buka Jurnal Umum & GL (menu 07) dengan hak akses Jurnal & Buku Besar.
    Accounting dapat membukukan jurnal umum JU dan penyesuaian ADJ pada
