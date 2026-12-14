@@ -17,7 +17,7 @@ function db()
     if (!extension_loaded('mysqli')) {
         throw new RuntimeException('Ekstensi mysqli belum aktif.');
     }
-    require_once dirname(__DIR__) . '/lib/adodb5/adodb.inc.php';
+    require_once dirname(__DIR__, 2) . '/library/adodb5/adodb.inc.php';
     $db = ADONewConnection('mysqli');
     $db->port = (int) setting_env('SIAK_DB_PORT', '3306');
     $socket = setting_env('SIAK_DB_SOCKET');

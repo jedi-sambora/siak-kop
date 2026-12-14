@@ -17,4 +17,4 @@ list($file, $type) = $files[$key];
 header('Content-Type: ' . $type);
 header('X-Content-Type-Options: nosniff');
 header('Cache-Control: public, max-age=86400');
-readfile(dirname(__DIR__) . '/assets/' . $file);
+readfile(dirname(__DIR__, 2) . '/library/' . $file);

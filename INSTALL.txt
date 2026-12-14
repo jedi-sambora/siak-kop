@@ -33,7 +33,9 @@ SIAK-KOP | Tahap 1
 
 4. Arahkan DocumentRoot atau Alias Apache untuk SIAK-KOP ke public/.
    Batasi akses web ke direktori public/ dan izinkan PATH_INFO untuk PHP
-   agar ikon lokal dapat dimuat. Nonaktifkan directory listing. Gunakan
+   agar aset dapat dimuat. Letakkan direktori library/ sejajar dengan siak-kop/
+   dan pastikan PHP dapat membaca library/adodb5/, library/fontawesome/,
+   dan library/kendoui/. Nonaktifkan directory listing. Gunakan
    HTTPS di LAN agar cookie sesi dapat memakai atribut Secure.
    Untuk uji lokal saja, dari akar proyek:
 
