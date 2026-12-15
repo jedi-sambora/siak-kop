@@ -289,10 +289,35 @@ function renderPurchaseOrders(view) {
         return decimal.split('.')[0].length <= maxDigits ? decimal : '';
     }
 
-    function groupPrice(value) {
+    function quantityDecimal(value) {
+        if (!/^(?:\d+|\d{1,3}(?:\.\d{3})+)(?:,\d{0,3})?$/.test(value)) return '';
+        const decimal = value.replace(/\./g, '').replace(/,$/, '').replace(',', '.');
+        return decimal.split('.')[0].length <= 6 && scaled(decimal, 3) > 0n ? decimal : '';
+    }
+
+    function groupDecimal(value) {
         const [whole, fraction] = value.split(',');
         const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
         return fraction === undefined ? grouped : grouped + ',' + fraction;
+    }
+
+    function formatDecimalEntry(input, value, maxDigits, fractionDigits) {
+        const digits = value.replace(/\./g, '');
+        if (!/^\d*(?:,\d*)?$/.test(digits)) return;
+        const [whole, fraction = ''] = digits.split(',');
+        if (whole.length > maxDigits || fraction.length > fractionDigits) return;
+        const formatted = groupDecimal(digits.startsWith(',') ? '0' + digits : digits);
+        const raw = input.value;
+        if (raw === formatted) return;
+        const end = input.selectionStart === raw.length;
+        const offset = raw.slice(0, input.selectionStart).replace(/\./g, '').length;
+        input.value = formatted;
+        let caret = 0;
+        let passed = 0;
+        while (caret < formatted.length && passed < offset) {
+            if (formatted[caret++] !== '.') passed++;
+        }
+        input.setSelectionRange(end ? formatted.length : caret, end ? formatted.length : caret);
     }
 
     async function request(suffix = '', values) {
@@ -340,7 +365,7 @@ function renderPurchaseOrders(view) {
     function totals() {
         let dpp = 0n;
         for (const row of lines.rows) {
-            const quantity = scaled(row.querySelector('[data-quantity]').value, 3);
+            const quantity = scaled(quantityDecimal(row.querySelector('[data-quantity]').value), 3);
             const price = scaled(priceDecimal(row.querySelector('[data-price]').value), 2);
             const subtotal = (quantity * price + 500n) / 1000n;
             row.querySelector('[data-subtotal]').textContent = currency(subtotal);
@@ -367,6 +392,33 @@ function renderPurchaseOrders(view) {
         return input;
     }
 
+    function formatQuantity(value) {
+        const [whole, fraction = ''] = value.split('.');
+        return groupDecimal(whole + ',' + fraction.replace(/0+$/, '').padEnd(2, '0'));
+    }
+
+    function quantityInput(value) {
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.inputMode = 'decimal';
+        input.dataset.quantity = '';
+        input.setAttribute('aria-label', 'Jumlah');
+        input.required = true;
+        input.value = formatQuantity(value);
+        input.addEventListener('input', event => {
+            const paste = event.inputType === 'insertFromPaste' || event.inputType === 'insertFromDrop';
+            const localized = paste ? input.value.trim() : input.value;
+            if (!paste || quantityDecimal(localized)) formatDecimalEntry(input, localized, 6, 3);
+            input.setCustomValidity(!input.value || quantityDecimal(input.value) ? '' :
+                'Masukkan jumlah antara 0,001 dan 999.999,999. Gunakan koma untuk desimal.');
+        });
+        input.addEventListener('blur', () => {
+            const decimal = quantityDecimal(input.value);
+            if (decimal) input.value = formatQuantity(decimal);
+        });
+        return input;
+    }
+
     function priceInput(value, maxDigits = 9, allowZero = false) {
         const input = document.createElement('input');
         input.type = 'text';
@@ -375,27 +427,12 @@ function renderPurchaseOrders(view) {
         input.required = true;
         if (!allowZero) input.setAttribute('aria-label', 'Harga satuan dalam rupiah');
         input.placeholder = 'Contoh: 12.500,50';
-        input.value = groupPrice(value.replace('.', ','));
+        input.value = groupDecimal(value.replace('.', ','));
         input.addEventListener('input', event => {
             const raw = input.value;
             const paste = event.inputType === 'insertFromPaste' || event.inputType === 'insertFromDrop';
             const localized = paste ? raw.trim().replace(/^Rp\s*/i, '') : raw;
-            const digits = localized.replace(/\./g, '');
-            if ((!paste || priceDecimal(localized, maxDigits)) && /^\d*(?:,\d{0,2})?$/.test(digits)
-                && digits.split(',')[0].length <= maxDigits) {
-                const formatted = groupPrice(digits.startsWith(',') ? '0' + digits : digits);
-                if (raw !== formatted) {
-                    const end = input.selectionStart === raw.length;
-                    const offset = raw.slice(0, input.selectionStart).replace(/\./g, '').length;
-                    input.value = formatted;
-                    let caret = 0;
-                    let passed = 0;
-                    while (caret < formatted.length && passed < offset) {
-                        if (formatted[caret++] !== '.') passed++;
-                    }
-                    input.setSelectionRange(end ? formatted.length : caret, end ? formatted.length : caret);
-                }
-            }
+            if (!paste || priceDecimal(localized, maxDigits)) formatDecimalEntry(input, localized, maxDigits, 2);
             const price = priceDecimal(input.value, maxDigits);
             const valid = price && (allowZero || scaled(price, 2) > 0n);
             input.setCustomValidity(!input.value || valid ? '' :
@@ -420,7 +457,7 @@ function renderPurchaseOrders(view) {
         const updateUnit = () => { unit.textContent = choices.get(item.value)?.unit_code || '—'; };
         item.addEventListener('change', updateUnit);
         updateUnit();
-        row.insertCell().append(numberInput('Jumlah', 'quantity', '0.001', '999999.999', line ? line.quantity : '1'));
+        row.insertCell().append(quantityInput(line ? line.quantity : '1'));
         row.insertCell().append(priceInput(line ? line.unit_price : ''));
         row.insertCell().dataset.subtotal = '';
         const remove = document.createElement('button');
@@ -881,7 +918,7 @@ function renderPurchaseOrders(view) {
         }
         const details = Array.from(lines.rows, row => ({
             sku: row.querySelector('[data-sku]').value,
-            quantity: row.querySelector('[data-quantity]').value,
+            quantity: quantityDecimal(row.querySelector('[data-quantity]').value),
             unit_price: priceDecimal(row.querySelector('[data-price]').value)
         }));
         if (!details.length) {
