@@ -41,7 +41,9 @@ if (!$user) {
     <script src="members.js?v=<?= (int) filemtime(__DIR__ . '/members.js') ?>" defer></script>
     <script src="customers.js?v=<?= (int) filemtime(__DIR__ . '/customers.js') ?>" defer></script>
     <script src="items.js?v=<?= (int) filemtime(__DIR__ . '/items.js') ?>" defer></script>
-    <script src="purchase-orders.js" defer></script>
+    <script src="business-units.js?v=<?= (int) filemtime(__DIR__ . '/business-units.js') ?>" defer></script>
+    <script src="purchase-orders.js?v=<?= (int) filemtime(__DIR__ . '/purchase-orders.js') ?>" defer></script>
+    <script src="direct-goods-receipts.js?v=<?= (int) filemtime(__DIR__ . '/direct-goods-receipts.js') ?>" defer></script>
     <script src="date-picker.js?v=<?= (int) filemtime(__DIR__ . '/date-picker.js') ?>" defer></script>
     <script src="idr-input.js?v=<?= (int) filemtime(__DIR__ . '/idr-input.js') ?>" defer></script>
     <script src="pos.js?v=<?= (int) filemtime(__DIR__ . '/pos.js') ?>" defer></script>
@@ -87,6 +89,15 @@ if (!$user) {
             <p class="muted" id="module-description">Memuat halaman…</p>
         </header>
         <div id="module-body"></div>
+        <dialog id="journal-preview" class="coa-dialog journal-preview-dialog" aria-labelledby="journal-preview-title">
+            <h2 id="journal-preview-title">Preview Jurnal</h2>
+            <p class="coa-feedback" data-preview-status role="status"></p>
+            <div id="journal-preview-content"></div>
+            <form method="dialog" class="coa-actions">
+                <a class="secondary coa-download" data-preview-export download hidden>Simpan ke Excel</a>
+                <button class="secondary">Tutup</button>
+            </form>
+        </dialog>
         <p id="route-status" class="sr-only" role="status"></p>
         <noscript>Aktifkan JavaScript untuk membuka modul.</noscript>
     </main>

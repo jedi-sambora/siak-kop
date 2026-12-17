@@ -22,12 +22,19 @@ try {
     if (!$user) json_reply(401, array('error' => 'Sesi berakhir. Silakan masuk kembali.'));
     $modules = require dirname(__DIR__) . '/config/modules.php';
     if (!isset($modules['pos']) || !module_allows($user, 'pos', $modules)) {
-        json_reply(403, array('error' => 'Anda tidak memiliki akses ke Kasir POS.'));
+        json_reply(403, array('error' => 'Anda tidak memiliki akses ke Transaksi Toko.'));
     }
     $canSettle = isset($modules['settlement']) && module_allows($user, 'settlement', $modules);
+    $canManageStock = $user['role_code'] === 'ACCOUNTING';
     if ($method === 'POST') {
         if (!csrf_valid()) json_reply(403, array('error' => 'Sesi formulir kedaluwarsa. Muat ulang halaman.'));
         $action = $_POST['action'] ?? 'sale';
+        if ($action === 'stock_opening' || $action === 'stock_closing') {
+            if (!$canManageStock) json_reply(403, array('error' => 'Saldo dan closing stok hanya tersedia untuk Accounting.'));
+            $opening = $action === 'stock_opening';
+            inventory_save_period($_POST, $user['id'], $opening);
+            json_reply(201, array('message' => $opening ? 'Saldo awal stok tersimpan.' : 'Closing stok tersimpan sebagai saldo awal berikutnya.'));
+        }
         if ($action === 'receive_ar' || $action === 'settle_qris') {
             $number = pos_close_bill($_POST, $user['id'], $canSettle);
             json_reply(201, array('message' => 'Dokumen ' . $number . ' tersimpan. Status tagihan diperbarui.'));
@@ -37,18 +44,27 @@ try {
         json_reply(201, array('message' => 'Penjualan ' . $number . ' tersimpan.', 'document_number' => $number));
     }
     session_write_close();
+    if (($_GET['stock'] ?? '') === '1') {
+        $stock = inventory_stock_view($_GET['unit'] ?? '', $_GET['date'] ?? date('Y-m-d'));
+        if ($canManageStock && ($_GET['manage'] ?? '') === '1') {
+            $stock['items'] = query('SELECT sku, name, unit FROM items ORDER BY name, sku')->GetArray();
+        }
+        json_reply(200, $stock);
+    }
+    if (($_GET['items_only'] ?? '') === '1') json_reply(200, array('items' => pos_sale_items()));
     if (isset($_GET['id'])) {
         $id = $_GET['id'];
         if (!is_string($id) || !preg_match('/\A[1-9][0-9]{0,18}\z/', $id)) {
             throw new InvalidArgumentException('Nomor internal penjualan tidak valid.');
         }
         $sale = query('SELECT s.document_number, s.sale_date, s.customer_name, s.sale_type, s.payment_method, s.transaction_description,
-            s.dpp, s.ppn, s.hpp, s.journal_id, r.due_date, r.open_amount, q.status AS qris_status, q.amount AS qris_amount
+            s.dpp, s.ppn, s.hpp, s.journal_id, u.name AS unit_name, r.due_date, r.open_amount, q.status AS qris_status, q.amount AS qris_amount
             FROM pos_sales s LEFT JOIN pos_receivables r ON r.sale_id = s.id LEFT JOIN pos_qris_queue q ON q.sale_id = s.id
+            LEFT JOIN journal_entries e ON e.id = s.journal_id LEFT JOIN business_units u ON u.code = e.business_unit_code
             WHERE s.id = ?', array($id))->fields;
         if (!$sale) json_reply(404, array('error' => 'Penjualan tidak ditemukan.'));
         $sale['lines'] = array();
-        foreach (query('SELECT sku, item_name, unit_code, quantity, unit_price, line_total FROM pos_sale_lines
+        foreach (query('SELECT sku, item_name, unit_code, quantity, unit_price, line_total, unit_cost, cost_total FROM pos_sale_lines
             WHERE sale_id = ? ORDER BY line_number', array($id)) as $line) {
             $sale['lines'][] = $line;
         }
@@ -83,8 +99,10 @@ try {
             FROM pos_receivables GROUP BY customer_code) r ON r.customer_code = c.code ORDER BY c.code') as $row) {
         $customers[] = $row;
     }
-    json_reply(200, $result + array('today' => $today, 'rate' => po_ppn_rate(), 'customers' => $customers,
-        'bill_statuses' => pos_initial_bill_statuses(), 'can_settle' => $canSettle, 'bill_accounts' => po_payment_accounts()));
+    json_reply(200, $result + array('today' => $today, 'rate' => po_ppn_rate(), 'customers' => $customers, 'units' => business_unit_options(),
+        'bill_statuses' => pos_initial_bill_statuses(), 'can_settle' => $canSettle, 'can_manage_stock' => $canManageStock,
+        'bill_accounts' => po_payment_accounts(), 'items' => pos_sale_items(),
+        'qris_intermediary_accounts' => $canSettle ? qris_intermediary_accounts() : array()));
 } catch (InvalidArgumentException $error) {
     json_reply(422, array('error' => $error->getMessage()));
 } catch (DomainException $error) {

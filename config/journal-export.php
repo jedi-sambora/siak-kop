@@ -7,7 +7,7 @@ function journal_export_sheet($filters)
     $summary = $ledger ? ledger_summary($filters) : null;
     $headers = array('Tanggal', 'No. Bukti', 'Unit Usaha', 'Tipe Jurnal', 'Kode COA', 'Nama Akun', 'Debit (Rp)', 'Kredit (Rp)', 'Uraian');
     if ($ledger) $headers[] = 'Saldo (Rp)';
-    $labels = journal_source_options();
+    $labels = journal_source_options($filters['allowed_sources'] ?? array());
     $lastColumn = $ledger ? 'J' : 'I';
     $account = $filters['account'];
     if ($account !== '') {

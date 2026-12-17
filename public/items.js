@@ -47,6 +47,8 @@ function renderItems(view) {
     const save = form.querySelector('[type="submit"]');
     const cancel = form.querySelector('[type="button"]');
     const error = select('[role="alert"]');
+    const priceFields = ['sale_price', 'unit_cost'];
+    const priceFormat = new Intl.NumberFormat('id-ID', {maximumFractionDigits: 2});
     let data;
     let editing;
     let unitMode = false;
@@ -68,11 +70,18 @@ function renderItems(view) {
             <label>Kode / SKU<input name="sku" maxlength="40" required></label>
             <label>Nama barang<input name="name" maxlength="160" required></label>
             <label>Kode satuan<select name="unit" required><option value="">Pilih satuan</option></select></label>
+            <label>Harga jual sebelum PPN (Rp)<input name="sale_price" inputmode="decimal" placeholder="Contoh 12.500,50"></label>
+            <label>HPP per satuan (Rp)<input name="unit_cost" inputmode="decimal" placeholder="Contoh 10.000"></label>
             <label>Status<select name="active"><option value="1">Aktif</option><option value="0">Nonaktif</option></select></label>`;
         const keys = unitMode ? ['code', 'name'] : ['sku', 'name', 'unit', 'active'];
         if (!unitMode) data.units.forEach(unit => fields.unit.add(new Option(unit.code + ' — ' + unit.name, unit.code)));
         fields[keys[0]].readOnly = Boolean(item);
         if (item) keys.forEach(key => { fields[key].value = item[key]; });
+        if (!unitMode) priceFields.forEach(key => {
+            const input = fields[key];
+            input.value = item?.[key] == null ? '' : priceFormat.format(item[key]);
+            input.addEventListener('input', event => formatIdrInput(event, 9));
+        });
         select('#item-editor-title').textContent = (item ? 'Edit ' : 'Tambah ') + (unitMode ? 'satuan' : 'barang');
         dialog.showModal();
     }
@@ -84,7 +93,8 @@ function renderItems(view) {
         const term = search.value.trim().toLocaleLowerCase('id-ID');
         const visible = rows.filter(item => (unitMode || filter.value === '' || String(item.active) === filter.value)
             && [unitMode ? item.code : item.sku, item.name].some(value => value.toLocaleLowerCase('id-ID').includes(term)));
-        const labels = unitMode ? ['Kode satuan', 'Nama satuan', 'Aksi'] : ['Kode / SKU', 'Nama barang', 'Satuan', 'Status', 'Aksi'];
+        const labels = unitMode ? ['Kode satuan', 'Nama satuan', 'Aksi']
+            : ['Kode / SKU', 'Nama barang', 'Satuan', 'Harga jual (Rp)', 'HPP (Rp)', 'Status', 'Aksi'];
         header.replaceChildren();
         labels.forEach(label => {
             const cell = document.createElement('th');
@@ -96,7 +106,8 @@ function renderItems(view) {
         pager.slice(visible).forEach(item => {
             const row = body.insertRow();
             const values = unitMode ? [item.code, item.name] :
-                [item.sku, item.name, item.unit + ' — ' + item.unit_name, Number(item.active) ? 'Aktif' : 'Nonaktif'];
+                [item.sku, item.name, item.unit + ' — ' + item.unit_name,
+                    ...priceFields.map(key => item[key] == null ? '—' : priceFormat.format(item[key])), Number(item.active) ? 'Aktif' : 'Nonaktif'];
             values.forEach(value => { row.insertCell().textContent = value; });
             const edit = document.createElement('button');
             edit.type = 'button';
@@ -160,6 +171,18 @@ function renderItems(view) {
         values.set('revision', editing ? String(editing.revision) : '');
         values.set('csrf', document.querySelector('.account input[name="csrf"]').value);
         error.textContent = '';
+        if (!unitMode) {
+            for (const key of priceFields) {
+                const raw = fields[key].value.trim();
+                const decimal = parseIdrInput(raw, 9);
+                if (raw && (!decimal || (key === 'sale_price' && Number(decimal) <= 0))) {
+                    error.textContent = key === 'sale_price' ? 'Isi harga jual lebih dari nol dengan format rupiah.' : 'Isi HPP dengan format rupiah.';
+                    fields[key].focus();
+                    return;
+                }
+                values.set(key, decimal);
+            }
+        }
         save.disabled = cancel.disabled = true;
         try {
             const result = await request(values);

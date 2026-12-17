@@ -155,6 +155,8 @@ Tahap 2 | Master Barang
    setelah dibuat agar dapat digunakan sebagai referensi transaksi.
    Kelola Satuan mengatur kode dan nama yang muncul di dropdown
    Kode satuan. Migrasi 010 membawa satuan barang lama ke master.
+   Isi Harga Jual sebelum PPN dan HPP per satuan untuk barang yang akan
+   dijual melalui Transaksi Toko. Kolom ini tersedia setelah migrasi 028.
 
 Tahap 3 | Pembelian Toko — PO Draft
 
@@ -163,7 +165,9 @@ Tahap 3 | Pembelian Toko — PO Draft
      mysql -u root -p db_siak < database/011_purchase_orders.sql
 
    Buka Pembelian Toko dengan hak akses yang sesuai. Isi supplier,
-   tanggal, dan minimal satu barang aktif. Nomor PO dibuat saat simpan
+   tanggal, unit usaha, dan minimal satu barang aktif. PO yang sudah ada
+   sebelum kolom Unit Usaha tersedia diberi unit UNIT TOKO oleh migrasi 025.
+   Nomor PO dibuat saat simpan
    dengan format PO-YYYYMM-0001. Urutan dimulai ulang setiap bulan.
    DPP dan estimasi PPN dihitung dari rincian barang dan status PKP
    supplier. Draf tidak membukukan jurnal ataupun menambah stok.
@@ -189,6 +193,7 @@ Tahap 3 | Pembelian Toko — BAPB
 Tahap 3 | Pembelian Toko — Invoice, e-Faktur, dan Retur
 
      mysql -u root -p db_siak < database/013_supplier_invoices.sql
+     mysql -u root -p db_siak < database/029_supplier_invoice_adjustments.sql
 
    Accounting atau Admin Pajak dapat mencatat invoice dari PO yang
    sudah diterima. Masukkan nomor dan tanggal invoice, nomor e-Faktur
@@ -196,6 +201,8 @@ Tahap 3 | Pembelian Toko — Invoice, e-Faktur, dan Retur
    tidak boleh melebihi Qty Terima. Sistem mencocokkan total dengan
    rincian BAPB dan retur, menghitung jatuh tempo dari termin supplier,
    mencatat mutasi retur dan jurnal, lalu mengubah status ke Difakturkan.
+   Jika total berbeda dari hasil pencocokan, alokasikan seluruh selisih
+   pada satu atau beberapa akun COA. Pelunasan memakai total invoice supplier.
 
 Tahap 3 | Pembelian Toko — Pelunasan Utang Supplier
 
@@ -208,17 +215,36 @@ Tahap 3 | Pembelian Toko — Pelunasan Utang Supplier
    dan kredit akun pembayar, lalu mengubah status menjadi Lunas.
    Tagihan nihil ditutup tanpa mutasi kas atau jurnal pelunasan.
 
-Tahap 4 | Kasir POS Toko
+Tahap 4 | Transaksi Toko
 
      mysql -u root -p db_siak < database/015_pos.sql
      mysql -u root -p db_siak < database/016_pos_transaction_description.sql
      mysql -u root -p db_siak < database/017_pos_customer_snapshot.sql
      mysql -u root -p db_siak < database/018_pos_bill_payments.sql
+     mysql -u root -p db_siak < database/028_pos_item_prices.sql
 
-   Buka Kasir POS dengan hak akses yang sesuai. Masukkan satu
+   Setelah migrasi Unit Usaha 025, terapkan pengecekan stok penjualan:
+
+     mysql -u root -p db_siak < database/030_inventory_stock_periods.sql
+
+   Buka Transaksi Toko → Saldo & Closing Stok sebagai Accounting. Untuk
+   setiap unit usaha yang menjual barang, masukkan hasil opname pada awal
+   tanggal mulai setelah penjualan lama terakhir. Masukkan seluruh stok unit
+   tersebut. Jumlah yang kosong dianggap nol. Penjualan berikutnya memakai
+   saldo awal dan mutasi barang pada unit yang dipilih.
+
+   Closing stok menyimpan saldo per SKU dan satuan sampai akhir tanggal
+   closing. Saldo itu otomatis menjadi saldo awal transaksi sesudah tanggal
+   closing. Penjualan, penerimaan barang, dan retur yang mengubah stok
+   harus bertanggal setelah closing terakhir pada unit tersebut.
+
+   Terapkan database/026_store_transactions_menu.sql untuk nama menu
+   Transaksi Toko. Buka Transaksi Toko dengan hak akses yang sesuai. Masukkan satu
    pengakuan per transaksi berisi tanggal, jenis penjualan, customer,
-   metode bayar, keterangan, dan nilai DPP. PPN dan HPP dibulatkan
-   ke rupiah utuh sesuai sheet 5_Toko_Kasir_POS. Sistem memvalidasi
+   metode bayar, keterangan, dan rincian barang. Harga jual dan HPP satuan
+   diambil dari Master Barang dan disimpan bersama rincian. DPP dan HPP
+   dijumlahkan dari subtotal per baris yang dibulatkan dua desimal.
+   PPN dibulatkan ke rupiah utuh. Sistem memvalidasi
    sisa limit kredit dan mencatat jurnal, piutang, atau antrean QRIS.
    Status Tagihan awal mengikuti metode bayar: PAID untuk Tunai/Bank,
    OPEN untuk Kredit, dan PENDING untuk QRIS.
@@ -237,10 +263,16 @@ Tahap 5 | Unit Simpan Pinjam
    di formulir. Gunakan Tunai, Bank Mandiri, atau QRIS sesuai jenis transaksi.
    QRIS untuk penerimaan masuk ke akun Kas/Bank In Transit.
 
-   Sebelum mencatat pencairan atau angsuran, Accounting mengisi Saldo awal
+   Sebelum mencatat pencairan atau angsuran Pinjaman SP, Accounting mengisi Saldo awal
    pinjaman berdasarkan rincian pokok per anggota pada awal tahun buku.
    Total rincian harus cocok dengan saldo awal akun Piutang SP 110014.
    Rincian terkunci setelah transaksi pinjaman pertama pada tahun buku itu.
+
+   Terapkan database/027_usp_electro_disbursement.sql untuk jenis transaksi
+   Pencairan-Pinjaman Elektro. Isi nominal pokok dan pendapatan elektronik.
+   Pokok masuk ke debit Piutang Elektronik 110015, pendapatan masuk ke kredit
+   410065, dan selisihnya masuk ke kredit Kas Toko 110009 atau Kas USP 110010
+   sesuai unit usaha. Jenis ini menggunakan metode Tunai.
 
    Simpan transaksi untuk membukukan jurnal dan menerbitkan nomor bukti
    USP-YYYYMM-NNNN. Urutan mengikuti bulan tanggal transaksi. Footer riwayat
@@ -255,14 +287,16 @@ Tahap 6 | Settlement QRIS & Ayat Silang
 
    Buka QRIS & Ayat Silang (kode menu 06) dengan hak akses Settlement QRIS.
    Antrean memuat penerimaan QRIS dari POS dan USP, termasuk transaksi USP
-   yang dicatat sebelum migrasi. Pilih bank tujuan, tanggal cair, dan MDR.
+   yang dicatat sebelum migrasi. Pilih bank tujuan, tanggal cair, MDR, dan
+   akun perantara Kas/Bank In Transit 110011.
    Pencairan memakai nominal bruto satu transaksi per bukti. Bukti cair
-   yang sudah dicatat dari Kasir POS ikut tampil di Riwayat pencairan QRIS.
+   yang sudah dicatat dari Transaksi Toko ikut tampil di Riwayat pencairan QRIS.
 
    Pemindahan dana mendukung antarrekening dalam satu unit dan antarunit.
    Pilih akun kas/bank berbeda untuk pengirim dan penerima. Sistem membuat
    bukti RAK dan empat baris jurnal dengan debit dan kredit yang sama di
-   akun perantara 110012. Nomor bukti QRIS dan RAK berurutan per bulan.
+   akun perantara yang dipilih, 110012 atau Kas/Bank In Transit 110011.
+   Nomor bukti QRIS dan RAK berurutan per bulan.
 
 Tahap 7 | Jurnal Umum & Buku Besar
 
@@ -318,6 +352,32 @@ Tahap 9 | Neraca Laba Rugi
 
    Buka Neraca Laba Rugi (menu 09) di bawah Neraca Saldo (TB).
    Menu ini berisi Perhitungan SHU dan Neraca Konsolidasi.
+
+Master Data — Unit Usaha
+
+     mysql -u root -p db_siak < database/025_business_units.sql
+
+   Setelah migrasi 022, jalankan migrasi 025. Migrasi 025 mendukung database
+   yang sudah atau belum menjalankan migrasi 024. Buka Master Data > Unit
+   Usaha untuk menambah unit baru atau memperbarui nama. Kode unit tetap
+   menjadi referensi transaksi. Unit master tersedia di COA, Pembelian
+   Toko, POS, USP, Ayat Silang, Jurnal Umum, Buku Besar, dan Neraca Saldo.
+   Penerimaan, faktur, pelunasan, piutang, dan settlement mengikuti unit
+   transaksi sumber.
+
+Pembelian Toko — Penerimaan Barang Tanpa PO
+
+     mysql -u root -p db_siak < database/023_direct_goods_receipts.sql
+
+   Accounting dan Gudang Toko yang memiliki akses Pembelian Toko dapat
+   membuka Penerimaan Barang Tanpa PO. Terapkan migrasi 025 untuk Master
+   Unit Usaha. Pilih supplier dan unit usaha, isi tanggal dan nomor surat
+   jalan jika ada, lalu masukkan barang, jumlah diterima,
+   serta harga satuan sebelum PPN. BAPB menambah stok dan mencatat debit
+   Persediaan 110017 serta kredit GR/IR 210040. Nomor BAPB memakai urutan
+   bulanan yang sama dengan penerimaan dari PO. Rincian dan jurnal dapat
+   dilihat dari riwayat. Pencatatan invoice dan pelunasan di aplikasi
+   masih memerlukan PO.
 
 Persiapan go-live | Reset Transaksi
 

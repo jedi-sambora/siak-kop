@@ -12,7 +12,10 @@ function renderPurchaseOrders(view) {
             </div>
         </div>`;
     view.innerHTML = `
-        <div class="coa-heading"><h2>Purchase Order (PO)</h2><button type="button" class="primary" data-add disabled>Buat PO Draft</button></div>
+        <div class="coa-heading"><h2>Purchase Order (PO)</h2><div class="coa-actions">
+            <a class="secondary coa-download" href="#pembelian/penerimaan-tanpa-po" data-direct-receipts hidden>Penerimaan Barang Tanpa PO</a>
+            <button type="button" class="primary" data-add disabled>Buat PO Draft</button>
+        </div></div>
         <form class="coa-toolbar po-filters" aria-label="Filter PO" data-filters>
             <label>Pencarian<input type="search" maxlength="160" placeholder="Nomor PO, BAPB, atau supplier"></label>
             ${dateField('date_from', 'Tanggal awal')}
@@ -25,11 +28,12 @@ function renderPurchaseOrders(view) {
         <div class="k-widget k-grid po-grid" data-grid>
             <div class="po-grid-content purchase-order-grid-content" tabindex="0" role="region" aria-label="Daftar PO">
                 <table><thead class="k-grid-header"><tr>
+                    <th class="k-header" scope="col">Aksi</th>
                     <th class="k-header" scope="col">No. PO</th><th class="k-header" scope="col">Tanggal PO</th>
                     <th class="k-header" scope="col">No. BAPB</th>
-                    <th class="k-header" scope="col">Supplier</th><th class="k-header" scope="col">Status</th>
+                    <th class="k-header" scope="col">Supplier</th><th class="k-header" scope="col">Unit usaha</th><th class="k-header" scope="col">Status</th>
                     <th class="k-header" scope="col">DPP</th><th class="k-header" scope="col">Estimasi PPN</th>
-                    <th class="k-header" scope="col">Total</th><th class="k-header" scope="col">Aksi</th>
+                    <th class="k-header" scope="col">Total</th>
                 </tr></thead><tbody data-orders></tbody></table>
             </div>
             <nav class="k-pager-wrap k-grid-pager po-pager" aria-label="Halaman daftar PO">
@@ -48,6 +52,7 @@ function renderPurchaseOrders(view) {
                 <div class="coa-form">
                     ${dateField('document_date', 'Tanggal PO', true)}
                     <label>Supplier<select name="supplier_code" required></select></label>
+                    <label>Unit usaha<select name="unit" required></select></label>
                     <label>Catatan<input name="notes" maxlength="500"></label>
                 </div>
                 <button type="button" class="secondary" data-add-line>Tambah baris barang</button>
@@ -122,6 +127,16 @@ function renderPurchaseOrders(view) {
                     <div><span>PPN Masukan</span><strong data-invoice-tax></strong></div>
                     <div><span>Total hasil pencocokan</span><strong data-invoice-total></strong></div>
                 </div>
+                <p data-invoice-difference role="status" hidden></p>
+                <section data-invoice-adjustments hidden>
+                    <h3>Alokasi selisih invoice</h3>
+                    <div class="coa-scroll" tabindex="0" role="region" aria-label="Alokasi selisih invoice">
+                        <table class="coa-table po-lines"><thead><tr>
+                            <th scope="col">Akun COA</th><th scope="col">Nominal (Rp)</th><th scope="col">Aksi</th>
+                        </tr></thead><tbody></tbody></table>
+                    </div>
+                    <button type="button" class="secondary" data-add-adjustment>Tambah baris</button>
+                </section>
                 <section data-invoice-journal hidden>
                     <h3>Jurnal invoice</h3>
                     <div class="coa-scroll" tabindex="0" role="region" aria-label="Jurnal invoice">
@@ -209,6 +224,10 @@ function renderPurchaseOrders(view) {
     const invoiceClose = invoiceForm.querySelector('[data-close-invoice]');
     const invoiceError = invoiceForm.querySelector('[role="alert"]');
     const invoiceFields = invoiceForm.elements;
+    const invoiceDifference = select('[data-invoice-difference]');
+    const invoiceAdjustments = select('[data-invoice-adjustments]');
+    const adjustmentRows = invoiceAdjustments.querySelector('tbody');
+    const addAdjustment = select('[data-add-adjustment]');
     const paymentDialog = select('[data-payment]');
     const paymentForm = paymentDialog.querySelector('form');
     const paymentSubmit = paymentForm.querySelector('[type="submit"]');
@@ -324,7 +343,13 @@ function renderPurchaseOrders(view) {
         const response = await fetch('purchase-orders.php' + suffix, values
             ? { method: 'POST', body: values } : { cache: 'no-store' });
         if (response.status === 401) location.replace('login.php');
-        const result = await response.json();
+        let result;
+        try {
+            result = await response.json();
+        } catch (error) {
+            if (!(error instanceof SyntaxError)) throw error;
+            throw new Error('Respons server Pembelian Toko tidak valid. Muat ulang halaman dan periksa daftar PO sebelum mencoba lagi.');
+        }
         if (!response.ok) throw new Error(result.error);
         return result;
     }
@@ -477,6 +502,8 @@ function renderPurchaseOrders(view) {
         fields.supplier_code.replaceChildren(new Option('Pilih supplier', ''));
         data.suppliers.forEach(row => fields.supplier_code.add(new Option(row.code + ' — ' + row.name, row.code)));
         fields.supplier_code.value = order ? order.supplier_code : '';
+        fields.unit.replaceChildren(new Option('Pilih unit', ''), ...data.units.map(unit => new Option(unit.name, unit.code)));
+        fields.unit.value = order ? order.unit_code : '';
         fields.notes.value = order ? order.notes : '';
         lines.replaceChildren();
         if (order) order.lines.forEach(appendLine);
@@ -569,6 +596,65 @@ function renderPurchaseOrders(view) {
         });
     }
 
+    function invoiceAdjustmentValues() {
+        return Array.from(adjustmentRows.rows, row => ({
+            account_code: row.querySelector('select').value,
+            amount: priceDecimal(row.querySelector('input').value, 18)
+        }));
+    }
+
+    function adjustmentTotal(values) {
+        return values.reduce((sum, row) => sum + scaled(row.amount, 2), 0n);
+    }
+
+    function updateInvoiceDifference(matchedTotal) {
+        const saved = invoicing.invoice;
+        const amount = saved ? saved.total : priceDecimal(invoiceFields.invoice_total.value, 18);
+        const difference = amount ? scaled(amount, 2) - matchedTotal : 0n;
+        const magnitude = difference < 0n ? -difference : difference;
+        invoiceDifference.hidden = difference === 0n;
+        invoiceAdjustments.hidden = Boolean(saved) || difference === 0n;
+        for (const control of adjustmentRows.querySelectorAll('select, input')) control.disabled = invoiceAdjustments.hidden;
+        addAdjustment.disabled = adjustmentRows.rows.length >= 100 || !data.invoice_accounts.length;
+        if (difference === 0n) return;
+
+        const side = difference > 0n ? 'debit' : 'kredit';
+        const summary = 'Selisih invoice ' + currency(magnitude) + ' di sisi ' + side + '.';
+        if (saved) {
+            invoiceDifference.textContent = summary;
+            return;
+        }
+        const remaining = magnitude - adjustmentTotal(invoiceAdjustmentValues());
+        invoiceDifference.textContent = summary + (remaining < 0n
+            ? ' Kelebihan alokasi ' + currency(-remaining) + '.'
+            : ' Sisa alokasi ' + currency(remaining) + '.');
+    }
+
+    function addInvoiceAdjustment() {
+        const row = adjustmentRows.insertRow();
+        const account = document.createElement('select');
+        account.setAttribute('aria-label', 'Akun COA untuk selisih invoice');
+        account.required = true;
+        account.add(new Option('Pilih akun', ''));
+        data.invoice_accounts.forEach(item => account.add(new Option(item.code + ' — ' + item.name, item.code)));
+        row.insertCell().append(account);
+        const amount = priceInput('', 18);
+        amount.setAttribute('aria-label', 'Nominal selisih invoice');
+        row.insertCell().append(amount);
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.className = 'secondary';
+        remove.textContent = 'Hapus baris';
+        remove.addEventListener('click', () => {
+            row.remove();
+            updateInvoiceDifference(invoiceTotals()[4]);
+            addAdjustment.focus();
+        });
+        row.insertCell().append(remove);
+        updateInvoiceDifference(invoiceTotals()[4]);
+        account.focus();
+    }
+
     function updateDueDate() {
         const date = invoiceFields.invoice_date.value;
         if (!validDate(date)) {
@@ -594,6 +680,7 @@ function renderPurchaseOrders(view) {
         invoiceFields.invoice_date.value = saved ? saved.invoice_date : data.today;
         invoiceFields.supplier_invoice_number.value = saved ? saved.supplier_invoice_number : '';
         invoiceFields.tax_invoice_number.value = saved ? (saved.tax_invoice_number || '') : '';
+        adjustmentRows.replaceChildren();
         const amountField = select('[data-invoice-amount]');
         amountField.querySelector('input')?.remove();
         const amount = priceInput(saved ? saved.total : '', 18, true);
@@ -620,13 +707,16 @@ function renderPurchaseOrders(view) {
         });
         for (const control of invoiceForm.querySelectorAll('input, .iso-date-control button')) control.disabled = Boolean(saved);
         invoiceSubmit.hidden = Boolean(saved);
+        const totals = saved
+            ? [saved.receipt_dpp, saved.return_dpp, saved.net_dpp, saved.ppn, saved.matched_total].map(value => scaled(value, 2))
+            : invoiceTotals();
         if (saved) {
             select('[data-due-date]').textContent = 'Jatuh tempo ' + saved.due_date;
-            renderInvoiceTotals([saved.receipt_dpp, saved.return_dpp, saved.net_dpp, saved.ppn, saved.total].map(value => scaled(value, 2)));
         } else {
             updateDueDate();
-            renderInvoiceTotals(invoiceTotals());
         }
+        renderInvoiceTotals(totals);
+        updateInvoiceDifference(totals[4]);
         renderPostedJournal(select('[data-invoice-journal]'), saved);
         invoiceDialog.showModal();
     }
@@ -713,11 +803,6 @@ function renderPurchaseOrders(view) {
         data.orders.forEach((order, index) => {
             const row = orders.insertRow();
             row.classList.toggle('k-alt', index % 2 === 1);
-            const [dpp, ppn] = [scaled(order.dpp, 2), scaled(order.ppn, 2)];
-            [order.document_number, order.document_date, order.receipt_number || '—', order.supplier_name]
-                .forEach(value => { row.insertCell().textContent = value; });
-            row.insertCell().textContent = statusLabels[order.status] || order.status;
-            [dpp, ppn, dpp + ppn].forEach(value => { row.insertCell().textContent = currency(value); });
             const button = document.createElement('button');
             button.type = 'button';
             button.className = 'secondary';
@@ -726,7 +811,15 @@ function renderPurchaseOrders(view) {
             button.setAttribute('aria-haspopup', 'dialog');
             button.setAttribute('aria-controls', actionsDialog.id);
             button.addEventListener('click', () => openOrderActions(order));
-            row.insertCell().append(button);
+            row.insertCell().append(button, journalPreviewButton('pembelian', order.document_number,
+                [order.receipt_journal_id, order.invoice_journal_id, order.payment_journal_id]));
+
+            const [dpp, ppn] = [scaled(order.dpp, 2), scaled(order.ppn, 2)];
+            const unit = data.units.find(option => option.code === order.unit_code);
+            [order.document_number, order.document_date, order.receipt_number || '—', order.supplier_name, unit?.name || order.unit_code]
+                .forEach(value => { row.insertCell().textContent = value; });
+            row.insertCell().textContent = statusLabels[order.status] || order.status;
+            [dpp, ppn, dpp + ppn].forEach(value => { row.insertCell().textContent = currency(value); });
         });
         previous.disabled = data.page <= 1;
         next.disabled = data.page >= data.pages;
@@ -768,6 +861,7 @@ function renderPurchaseOrders(view) {
             const result = await request('?' + params);
             if (!view.isConnected || requestId !== listRequest) return;
             data = { ...data, ...result };
+            select('[data-direct-receipts]').hidden = !data.can_receive_without_po;
             if (currentMonth) {
                 dateFrom.value = result.date_from;
                 dateTo.value = result.date_to;
@@ -832,8 +926,13 @@ function renderPurchaseOrders(view) {
     });
     invoiceClose.addEventListener('click', () => invoiceDialog.close());
     invoiceDialog.addEventListener('cancel', event => { if (invoiceSubmit.disabled) event.preventDefault(); });
+    addAdjustment.addEventListener('click', addInvoiceAdjustment);
     invoiceForm.addEventListener('input', event => {
-        if (event.target.matches('[data-return-qty]')) renderInvoiceTotals(invoiceTotals());
+        if (event.target.matches('[data-return-qty], [name="invoice_total"]') || invoiceAdjustments.contains(event.target)) {
+            const totals = invoiceTotals();
+            if (event.target.matches('[data-return-qty]')) renderInvoiceTotals(totals);
+            updateInvoiceDifference(totals[4]);
+        }
         if (event.target === invoiceFields.invoice_date) updateDueDate();
     });
     invoiceForm.addEventListener('submit', async event => {
@@ -844,14 +943,16 @@ function renderPurchaseOrders(view) {
             invoiceError.textContent = 'Periksa tanggal dan total invoice supplier.';
             return;
         }
-        const [, , , , expected] = invoiceTotals();
-        if (scaled(amount, 2) !== expected) {
-            invoiceError.textContent = 'Total invoice supplier berbeda dari hasil pencocokan.';
+        const difference = scaled(amount, 2) - invoiceTotals()[4];
+        const adjustments = difference === 0n ? [] : invoiceAdjustmentValues();
+        if (adjustmentTotal(adjustments) !== (difference < 0n ? -difference : difference)) {
+            invoiceError.textContent = 'Alokasikan seluruh selisih invoice sebelum menyimpan.';
             return;
         }
         const values = new FormData(invoiceForm);
         const returns = Array.from(invoiceForm.querySelectorAll('[data-return-qty]'), input => [input.dataset.sku, input.value]);
         values.set('returns', JSON.stringify(Object.fromEntries(returns)));
+        values.set('adjustments', JSON.stringify(adjustments));
         values.set('invoice_total', amount);
         values.set('action', 'invoice');
         values.set('id', invoicing.id);

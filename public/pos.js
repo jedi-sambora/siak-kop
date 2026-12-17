@@ -9,6 +9,7 @@ function renderPos(view) {
                     <button type="submit" class="secondary">Tampilkan</button>
                 </form>
                 <a class="secondary coa-download" data-export download hidden title="Unduh seluruh penjualan pada rentang tanggal yang ditampilkan">Simpan ke Excel</a>
+                <button type="button" class="secondary" data-manage-stock hidden>Saldo &amp; Closing Stok</button>
                 <button type="button" class="primary" data-new-sale disabled>Penjualan baru</button>
             </div>
             <p class="muted" role="status"></p>
@@ -17,6 +18,7 @@ function renderPos(view) {
                 <form data-sale-form>
                     <div class="coa-form">
                         ${kendoDateField('pos', 'sale_date', 'Tanggal penjualan')}
+                        <label>Unit usaha<select name="unit" required></select></label>
                         <label>Customer<select name="customer_code" required></select></label>
                         <label>Jenis penjualan<select name="sale_type">
                             <option value="UMUM">Penjualan Umum</option><option value="NON_OMI">Penjualan Non OMI</option>
@@ -29,11 +31,23 @@ function renderPos(view) {
                             <option>PAID</option><option>OPEN</option><option>PENDING</option>
                         </select></label>
                         <label>Keterangan transaksi<input name="transaction_description" maxlength="240" required></label>
-                        <label>Nilai DPP Penjualan (Rp)<input name="dpp" inputmode="decimal" placeholder="Contoh: 125.000" required></label>
+                    </div>
+                    <div class="coa-toolbar">
+                        <button type="button" class="secondary" data-add-line>Tambah barang</button>
+                        <button type="button" class="secondary" data-refresh-items>Muat ulang daftar barang</button>
+                    </div>
+                    <p class="muted" data-item-readiness role="status"></p>
+                    <p class="muted" data-stock-readiness role="status"></p>
+                    <div class="coa-scroll" data-sale-items tabindex="0" role="region" aria-label="Barang yang dijual">
+                        <table class="coa-table po-lines"><thead><tr>
+                            <th scope="col">Barang</th><th scope="col">Satuan</th><th scope="col">Stok tersedia</th><th scope="col">Jumlah</th>
+                            <th scope="col">Harga jual</th><th scope="col">HPP per satuan</th><th scope="col">Subtotal</th><th scope="col">Aksi</th>
+                        </tr></thead><tbody data-sale-lines></tbody></table>
                     </div>
                     <p class="muted" data-credit hidden></p>
                     <div class="coa-totals">
-                        <div><span>PPN</span><strong data-tax></strong></div><div><span>Total bruto</span><strong data-total></strong></div>
+                        <div><span>DPP</span><strong data-dpp></strong></div><div><span>PPN</span><strong data-tax></strong></div>
+                        <div><span>Total bruto</span><strong data-total></strong></div>
                         <div><span>HPP</span><strong data-hpp></strong></div>
                     </div>
                     <p role="alert"></p>
@@ -50,9 +64,31 @@ function renderPos(view) {
                     </div>
                 </div>
             </dialog>
+            <dialog class="coa-dialog po-dialog" data-stock-dialog aria-labelledby="pos-stock-title">
+                <h2 id="pos-stock-title">Saldo &amp; Closing Stok</h2>
+                <form>
+                    <div class="coa-form">
+                        <label>Unit usaha<select name="unit" required></select></label>
+                        <label><span data-stock-date-label>Tanggal</span><input type="date" name="stock_date" required></label>
+                        <label>Cari barang<input type="search" name="search" placeholder="SKU atau nama barang"></label>
+                    </div>
+                    <p class="muted" data-stock-note role="status"></p>
+                    <div class="coa-scroll" tabindex="0" role="region" aria-label="Saldo stok per barang">
+                        <table class="coa-table po-receipt-lines"><thead><tr>
+                            <th scope="col">Barang</th><th scope="col">Satuan</th><th scope="col" data-stock-qty-title>Jumlah</th>
+                        </tr></thead><tbody></tbody></table>
+                    </div>
+                    <p role="alert"></p>
+                    <div class="coa-actions">
+                        <button type="button" class="secondary" data-close-stock>Tutup</button>
+                        <button type="submit" class="primary" disabled>Simpan</button>
+                    </div>
+                </form>
+            </dialog>
             <div class="k-widget k-grid po-grid">
                 <div class="po-grid-content pos-grid-content" tabindex="0" role="region" aria-label="Daftar penjualan">
                     <table><thead class="k-grid-header"><tr>
+                        <th class="k-header" scope="col">Aksi</th>
                         <th class="k-header" scope="col">No. POS</th><th class="k-header" scope="col">Tanggal</th>
                         <th class="k-header" scope="col">Jenis Penjualan</th><th class="k-header" scope="col">Nama Customer</th>
                         <th class="k-header" scope="col">Kategori</th><th class="k-header" scope="col">Status PKP Lawan</th>
@@ -61,7 +97,7 @@ function renderPos(view) {
                         <th class="k-header" scope="col">Unsur PPN</th><th class="k-header" scope="col">Total Bruto</th>
                         <th class="k-header" scope="col">HPP</th><th class="k-header" scope="col">Akun COA Debit</th>
                         <th class="k-header" scope="col">Status Tagihan</th><th class="k-header" scope="col">Jatuh Tempo AR</th>
-                        <th class="k-header" scope="col">Aksi</th>
+                        <th class="k-header" scope="col">Unit usaha</th>
                     </tr></thead><tbody data-sales></tbody></table>
                 </div>
                 <nav class="k-pager-wrap k-grid-pager po-pager" aria-label="Halaman riwayat POS">
@@ -77,9 +113,10 @@ function renderPos(view) {
             <button type="button" class="secondary" data-retry hidden>Muat ulang</button>
             <dialog class="coa-dialog po-dialog" data-sale-detail aria-labelledby="pos-detail-title">
                 <h2 id="pos-detail-title"></h2><p class="muted" data-detail></p><p data-detail-description></p>
-                <div class="coa-scroll" data-legacy-lines role="region" aria-label="Rincian barang transaksi lama" tabindex="0" hidden>
+                <div class="coa-scroll" data-lines-detail role="region" aria-label="Rincian barang penjualan" tabindex="0" hidden>
                     <table class="coa-table"><thead><tr><th scope="col">Barang</th><th scope="col">Satuan</th><th scope="col">Qty</th>
-                    <th scope="col">Harga</th><th scope="col">Subtotal</th></tr></thead><tbody data-detail-lines></tbody></table>
+                    <th scope="col">Harga jual</th><th scope="col">Subtotal</th><th scope="col">HPP per satuan</th>
+                    <th scope="col">Total HPP</th></tr></thead><tbody data-detail-lines></tbody></table>
                 </div>
                 <div class="coa-totals">
                     <div><span>DPP</span><strong data-detail-dpp></strong></div><div><span>PPN</span><strong data-detail-tax></strong></div>
@@ -99,6 +136,7 @@ function renderPos(view) {
                     <div class="coa-form">
                         ${kendoDateField('pos', 'payment_date', 'Tanggal pencatatan')}
                         <label>Akun penerima<select name="account_code" required></select></label>
+                        <label data-bill-intermediary hidden>Akun perantara<select name="intermediary_account"></select></label>
                         <label data-bill-fee>Potongan MDR (Rp)<input name="fee" inputmode="decimal"></label>
                         <label>Referensi (opsional)<input name="payment_reference" maxlength="80"></label>
                     </div>
@@ -127,6 +165,12 @@ function renderPos(view) {
     const saleTitle = select('#pos-sale-title');
     const form = select('[data-sale-form]');
     const fields = form.elements;
+    const lines = select('[data-sale-lines]');
+    const addLine = select('[data-add-line]');
+    const refreshItems = select('[data-refresh-items]');
+    const itemReadiness = select('[data-item-readiness]');
+    const stockReadiness = select('[data-stock-readiness]');
+    const itemGrid = select('[data-sale-items]');
     const newSale = select('[data-new-sale]');
     const cancelSale = select('[data-sale-cancel]');
     const success = select('[data-sale-success]');
@@ -150,10 +194,22 @@ function renderPos(view) {
     const billError = billForm.querySelector('[role="alert"]');
     const billSave = billForm.querySelector('[type="submit"]');
     const billClose = billForm.querySelector('[data-bill-close]');
+    const manageStock = select('[data-manage-stock]');
+    const stockDialog = select('[data-stock-dialog]');
+    const stockForm = stockDialog.querySelector('form');
+    const stockFields = stockForm.elements;
+    const stockRows = stockDialog.querySelector('tbody');
+    const stockSave = stockForm.querySelector('[type="submit"]');
+    const stockClose = stockForm.querySelector('[data-close-stock]');
+    const stockNote = stockForm.querySelector('[data-stock-note]');
+    const stockError = stockForm.querySelector('[role="alert"]');
     const rupiah = new Intl.NumberFormat('id-ID', {style:'currency', currency:'IDR', minimumFractionDigits:0, maximumFractionDigits:0});
     const typeLabels = { UMUM: 'Penjualan Umum', NON_OMI: 'Penjualan Non OMI', OMI: 'Penjualan OMI' };
     const categoryLabels = { UMUM: 'Umum', KARYAWAN: 'Karyawan', KORPORASI: 'Korporasi' };
+    const missingItemPrices = 'Belum ada barang siap dijual. Isi harga jual dan HPP di Master Data → Barang, lalu muat ulang daftar barang.';
     let data;
+    let items = new Map();
+    let refreshingItems = false;
     let key;
     let saving = false;
     let opening = false;
@@ -163,6 +219,12 @@ function renderPos(view) {
     let historyPages = 1;
     let historySize = pageSize.value;
     let bill;
+    let saleStock;
+    let saleStockKey = '';
+    let saleStockRequest = 0;
+    let stockRequest = 0;
+    let stockPeriod;
+    let savingStock = false;
 
     bindKendoDateFields(page);
 
@@ -185,10 +247,89 @@ function renderPos(view) {
     function cells(row, values) {
         values.forEach(value => { row.insertCell().textContent = value; });
     }
+    const decimalQuantity = value => /^[0-9]{1,6}(?:[.,][0-9]{1,3})?$/.test(value) ? value.replace(',', '.') : '';
+    const stockItemKey = (sku, unit) => sku + '\0' + unit;
+
+    function formatStockQuantity(value) {
+        const [whole, fraction = ''] = value.split('.');
+        const decimals = fraction.replace(/0+$/, '');
+        return whole.replace(/\B(?=(\d{3})+(?!\d))/g, '.') + (decimals ? ',' + decimals : '');
+    }
+
+    async function loadSaleStock(force = false) {
+        const unit = fields.unit.value;
+        const date = fields.sale_date.value;
+        const valid = unit && fields.sale_date.validity.valid && date <= data.today;
+        const currentKey = valid ? unit + '\0' + date : '';
+        if (!force && currentKey === saleStockKey) return;
+        saleStockKey = currentKey;
+        const token = ++saleStockRequest;
+        saleStock = null;
+        stockReadiness.textContent = valid ? 'Memuat stok…' : 'Pilih unit usaha dan tanggal penjualan untuk melihat stok.';
+        update();
+        if (!valid) return;
+        try {
+            const result = await request('?' + new URLSearchParams({stock: '1', unit, date}));
+            if (token !== saleStockRequest || !page.isConnected) return;
+            if (!result.period) {
+                stockReadiness.textContent = 'Saldo awal stok unit ini belum diisi oleh Accounting.';
+            } else if (date <= result.period.closed_through) {
+                stockReadiness.textContent = 'Tanggal penjualan harus setelah ' + result.period.closed_through + ' untuk unit ini.';
+            } else {
+                saleStock = new Map(result.rows.map(row => [stockItemKey(row.sku, row.unit_code), row.quantity]));
+                stockReadiness.textContent = '';
+            }
+        } catch (failure) {
+            if (token !== saleStockRequest || !page.isConnected) return;
+            saleStockKey = '';
+            stockReadiness.textContent = failure.message;
+        }
+        update();
+    }
+
+    function populateItemOptions(control, selected = '') {
+        control.replaceChildren(new Option('Pilih barang', ''));
+        items.forEach(item => control.add(new Option(item.sku + ' — ' + item.name, item.sku)));
+        control.value = items.has(selected) ? selected : '';
+    }
+
+    function addItem() {
+        const row = lines.insertRow();
+        row.innerHTML = `
+            <td><select aria-label="Barang" data-sku required></select></td><td data-unit></td>
+            <td class="coa-number" data-stock-available></td>
+            <td><input aria-label="Jumlah" inputmode="decimal" value="1" maxlength="10" data-quantity required></td>
+            <td class="coa-number" data-price></td><td class="coa-number" data-cost></td><td class="coa-number" data-subtotal></td>
+            <td><button type="button" class="secondary">Hapus baris</button></td>`;
+        const control = row.querySelector('select');
+        populateItemOptions(control);
+        row.querySelector('button').addEventListener('click', () => { row.remove(); update(); });
+        update();
+        return control;
+    }
+
     function update() {
-        const dpp = scaled(parseIdrInput(fields.dpp.value, 17), 2);
+        let dpp = 0n;
+        let hpp = 0n;
+        let insufficientStock = false;
+        for (const row of lines.rows) {
+            const item = items.get(row.querySelector('[data-sku]').value);
+            const quantity = scaled(decimalQuantity(row.querySelector('[data-quantity]').value), 3);
+            const stock = item && saleStock ? saleStock.get(stockItemKey(item.sku, item.unit)) || '0.000' : null;
+            const short = stock !== null && quantity > scaled(stock, 3);
+            row.querySelector('[data-stock-available]').textContent = stock === null ? '—' : formatStockQuantity(stock) + (short ? ' · Kurang' : '');
+            insufficientStock ||= short;
+            const subtotal = (quantity * scaled(item?.sale_price, 2) + 500n) / 1000n;
+            const cost = (quantity * scaled(item?.unit_cost, 2) + 500n) / 1000n;
+            row.querySelector('[data-unit]').textContent = item?.unit || '—';
+            row.querySelector('[data-price]').textContent = item ? money(scaled(item.sale_price, 2)) : '—';
+            row.querySelector('[data-cost]').textContent = item ? money(scaled(item.unit_cost, 2)) : '—';
+            row.querySelector('[data-subtotal]').textContent = item ? money(subtotal) : '—';
+            dpp += subtotal;
+            hpp += cost;
+        }
         const tax = ((dpp * scaled(data.rate, 6) + 5000000000n) / 10000000000n) * 100n;
-        const hpp = ((dpp * 80n + 5000n) / 10000n) * 100n;
+        select('[data-dpp]').textContent = money(dpp);
         select('[data-tax]').textContent = money(tax);
         select('[data-total]').textContent = money(dpp + tax);
         select('[data-hpp]').textContent = money(hpp);
@@ -202,34 +343,157 @@ function renderPos(view) {
         const credit = select('[data-credit]');
         credit.hidden = fields.payment_method.value !== 'KREDIT';
         if (!credit.hidden) credit.textContent = 'Sisa limit kredit ' + money(scaled(customer.available_credit, 2));
-        save.disabled = saving || !data.customers.length;
+        const busy = saving || refreshingItems;
+        save.disabled = busy || !saleStock || insufficientStock || !data.customers.length || !items.size || !lines.rows.length;
+        addLine.disabled = busy || lines.rows.length >= Math.min(100, items.size);
+        refreshItems.disabled = busy;
+        itemGrid.hidden = !items.size;
+        itemReadiness.textContent = items.size ? '' : missingItemPrices;
+        itemReadiness.hidden = Boolean(items.size);
     }
     function startSale() {
         key = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
         form.reset();
-        fields.dpp.setCustomValidity('');
+        lines.replaceChildren();
         fields.sale_date.value = data.today;
+        fields.unit.value = data.units.some(unit => unit.code === 'UNIT TOKO') ? 'UNIT TOKO' : data.units[0]?.code || '';
         fields.customer_code.value = data.customers.some(customer => customer.code === 'CUST-000') ? 'CUST-000' : '';
         error.textContent = '';
         saleTitle.textContent = 'Penjualan baru';
         success.hidden = true;
         form.hidden = false;
-        update();
+        if (items.size) addItem();
+        else update();
         if (!saleDialog.open) saleDialog.showModal();
+        loadSaleStock(true);
         fields.sale_date.focus();
     }
+
+    function filterStockItems() {
+        const search = stockFields.search.value.trim().toLowerCase();
+        for (const row of stockRows.rows) row.hidden = !row.cells[0].textContent.toLowerCase().includes(search);
+    }
+
+    async function loadStockManagement(message = '', defaultOpeningDate = false) {
+        const token = ++stockRequest;
+        const unit = stockFields.unit.value;
+        const date = stockFields.stock_date.value;
+        stockSave.disabled = true;
+        stockRows.replaceChildren();
+        stockNote.textContent = 'Memuat saldo stok…';
+        stockError.textContent = '';
+        try {
+            const previewDate = date && date <= data.today ? date : data.today;
+            const stock = await request('?' + new URLSearchParams({stock: '1', manage: '1', unit, date: previewDate}));
+            if (token !== stockRequest || !stockDialog.open) return;
+            stockPeriod = stock.period;
+            const opening = !stockPeriod;
+            if (opening && defaultOpeningDate) stockFields.stock_date.value = data.today.slice(0, 7) + '-01';
+            const tomorrow = new Date(data.today + 'T00:00:00Z');
+            tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
+            stockFields.stock_date.max = opening ? tomorrow.toISOString().slice(0, 10) : data.today;
+            select('[data-stock-date-label]').textContent = opening ? 'Tanggal mulai saldo awal' : 'Tanggal closing';
+            select('[data-stock-qty-title]').textContent = opening ? 'Qty opname' : 'Saldo akhir';
+            stockSave.textContent = opening ? 'Simpan saldo awal' : 'Closing stok';
+            const note = opening
+                ? 'Masukkan saldo closing hari sebelum tanggal mulai. Kuantitas yang kosong dianggap nol.'
+                : 'Saldo dikunci sampai ' + stockPeriod.closed_through + '. Closing berlaku sampai akhir tanggal yang dipilih.';
+            stockNote.textContent = [message, note].filter(Boolean).join(' ');
+            if (opening) {
+                for (const item of stock.items) {
+                    const row = stockRows.insertRow();
+                    cells(row, [item.sku + ' — ' + item.name, item.unit]);
+                    const input = document.createElement('input');
+                    input.inputMode = 'decimal';
+                    input.placeholder = '0';
+                    input.dataset.stockSku = item.sku;
+                    input.setAttribute('aria-label', 'Qty opname ' + item.sku);
+                    row.insertCell().append(input);
+                }
+            } else {
+                const names = new Map(stock.items.map(item => [item.sku, item.name]));
+                for (const item of stock.rows) {
+                    cells(stockRows.insertRow(), [item.sku + ' — ' + (names.get(item.sku) || item.sku), item.unit_code, formatStockQuantity(item.quantity)]);
+                }
+            }
+            if (!stockRows.rows.length) {
+                const cell = stockRows.insertRow().insertCell();
+                cell.colSpan = 3;
+                cell.textContent = opening ? 'Belum ada barang.' : 'Belum ada saldo untuk tanggal ini.';
+            }
+            filterStockItems();
+            stockSave.disabled = !opening && (!date || date > data.today || date <= stockPeriod.closed_through);
+        } catch (failure) {
+            if (token !== stockRequest || !stockDialog.open) return;
+            stockNote.textContent = '';
+            stockError.textContent = failure.message;
+        }
+    }
+
+    manageStock.addEventListener('click', () => {
+        stockForm.reset();
+        stockFields.unit.replaceChildren(...data.units.map(unit => new Option(unit.name, unit.code)));
+        stockFields.unit.value = data.units.some(unit => unit.code === 'UNIT TOKO') ? 'UNIT TOKO' : data.units[0]?.code || '';
+        stockFields.stock_date.value = data.today;
+        stockPeriod = null;
+        stockDialog.showModal();
+        loadStockManagement('', true);
+    });
+    stockFields.unit.addEventListener('change', () => {
+        stockFields.stock_date.value = data.today;
+        loadStockManagement('', true);
+    });
+    stockFields.stock_date.addEventListener('change', () => { if (stockPeriod) loadStockManagement(); });
+    stockFields.search.addEventListener('input', filterStockItems);
+    stockClose.addEventListener('click', () => stockDialog.close());
+    stockDialog.addEventListener('cancel', event => { if (savingStock) event.preventDefault(); });
+    stockForm.addEventListener('submit', async event => {
+        event.preventDefault();
+        if (stockSave.disabled || savingStock) return;
+        const values = new FormData(stockForm);
+        values.set('action', stockPeriod ? 'stock_closing' : 'stock_opening');
+        values.set('csrf', document.querySelector('.account input[name="csrf"]').value);
+        if (!stockPeriod) {
+            const quantities = {};
+            for (const input of stockRows.querySelectorAll('[data-stock-sku]')) {
+                if (!input.value.trim()) continue;
+                const quantity = input.value.trim().replace(',', '.');
+                if (!/^\d{1,15}(?:\.\d{1,3})?$/.test(quantity)) {
+                    stockError.textContent = 'Periksa qty opname ' + input.dataset.stockSku + '. Gunakan maksimal tiga desimal.';
+                    return;
+                }
+                quantities[input.dataset.stockSku] = quantity;
+            }
+            values.set('quantities', JSON.stringify(quantities));
+        }
+        stockError.textContent = '';
+        savingStock = stockSave.disabled = stockClose.disabled = stockFields.unit.disabled = stockFields.stock_date.disabled = true;
+        try {
+            const result = await request('', values);
+            await loadStockManagement(result.message);
+        } catch (failure) {
+            stockError.textContent = failure.message;
+            stockSave.disabled = false;
+        } finally {
+            savingStock = stockClose.disabled = stockFields.unit.disabled = stockFields.stock_date.disabled = false;
+        }
+    });
+
     function detail(sale) {
         select('#pos-detail-title').textContent = sale.document_number;
         const info = [sale.sale_date, sale.customer_name, sale.payment_method];
+        if (sale.unit_name) info.push(sale.unit_name);
         if (sale.due_date) info.push('Jatuh tempo ' + sale.due_date, 'Sisa piutang ' + money(scaled(sale.open_amount, 2)));
         if (sale.qris_status) info.push('QRIS ' + sale.qris_status);
         select('[data-detail]').textContent = info.join(' · ');
         select('[data-detail-description]').textContent = sale.transaction_description;
-        select('[data-legacy-lines]').hidden = !sale.lines.length;
+        select('[data-lines-detail]').hidden = !sale.lines.length;
         const details = select('[data-detail-lines]');
         details.replaceChildren();
         sale.lines.forEach(line => cells(details.insertRow(), [line.sku + ' — ' + line.item_name, line.unit_code,
-            line.quantity, money(scaled(line.unit_price, 2)), money(scaled(line.line_total, 2))]));
+            line.quantity, money(scaled(line.unit_price, 2)), money(scaled(line.line_total, 2)),
+            line.unit_cost == null ? '—' : money(scaled(line.unit_cost, 2)),
+            line.cost_total == null ? '—' : money(scaled(line.cost_total, 2))]));
         const dpp = scaled(sale.dpp, 2);
         const tax = scaled(sale.ppn, 2);
         select('[data-detail-dpp]').textContent = money(dpp);
@@ -270,11 +534,18 @@ function renderPos(view) {
                 .forEach(account => accounts.add(new Option(account.code + ' — ' + account.name, account.code)));
         }
         for (const input of billForm.querySelectorAll('input, select, .iso-date-control button')) input.disabled = Boolean(saved);
+        const intermediary = billFields.intermediary_account;
+        select('[data-bill-intermediary]').hidden = !qris || Boolean(saved);
+        intermediary.required = qris && !saved;
+        intermediary.disabled = !qris || Boolean(saved);
+        intermediary.replaceChildren(...data.qris_intermediary_accounts.map(account => new Option(account.code + ' — ' + account.name, account.code)));
         billFields.fee.required = qris;
         billFields.fee.disabled = Boolean(saved) || !qris;
         billSave.hidden = Boolean(saved);
         billSave.textContent = qris ? 'Simpan settlement' : 'Simpan penerimaan';
-        billError.textContent = !saved && accounts.options.length === 1 ? 'Akun penerima belum tersedia di Master COA.' : '';
+        billError.textContent = '';
+        if (!saved && accounts.options.length === 1) billError.textContent = 'Akun penerima belum tersedia di Master COA.';
+        else if (qris && !saved && !intermediary.options.length) billError.textContent = 'Akun perantara QRIS belum tersedia di Master COA.';
         const journal = select('[data-bill-journal]');
         journal.hidden = !saved;
         const entries = journal.querySelector('tbody');
@@ -320,6 +591,8 @@ function renderPos(view) {
         records.forEach((sale, index) => {
             const row = sales.insertRow();
             row.classList.toggle('k-alt', index % 2 === 1);
+            row.insertCell().append(recordButton(sale, 'Lihat', detail),
+                journalPreviewButton('pos', sale.document_number, [sale.journal_id, sale.collection_journal_id]));
             const dpp = scaled(sale.dpp, 2);
             const tax = scaled(sale.ppn, 2);
             const account = [sale.debit_account_code, sale.debit_account_name].filter(Boolean).join(' — ');
@@ -327,17 +600,16 @@ function renderPos(view) {
                 categoryLabels[sale.customer_category] || sale.customer_category || '—', sale.customer_pkp_status || '—',
                 sale.sales_account_code || '—', sale.payment_method, sale.transaction_description || '—',
                 money(dpp), money(tax), money(dpp + tax), money(scaled(sale.hpp, 2)),
-                account || '—', sale.bill_status, sale.due_date || '—']);
+                account || '—', sale.bill_status, sale.due_date || '—', sale.unit_name || '—']);
             let billLabel = '';
             if (sale.bill_status === 'OPEN') billLabel = 'Terima Piutang';
             if (sale.bill_status === 'PENDING' && data.can_settle) billLabel = 'Catat Settlement';
             if (sale.bill_document_number) billLabel = sale.payment_method === 'QRIS' ? 'Lihat Settlement' : 'Lihat Penerimaan';
             if (billLabel) {
-                const status = row.cells[14];
+                const status = row.cells[15];
                 status.classList.add('pos-bill-status');
                 status.append(recordButton(sale, billLabel, record => openBill(record, sale)));
             }
-            row.insertCell().append(recordButton(sale, 'Lihat', detail));
         });
     }
     async function load(message = '', range = null, historyOnly = false, pageNumber = 1, size = historySize) {
@@ -358,11 +630,14 @@ function renderPos(view) {
             if (!page.isConnected || current !== listRequest) return;
             if (!historyOnly) {
                 data = result;
+                items = new Map(data.items.map(item => [item.sku, item]));
+                fields.unit.replaceChildren(...data.units.map(unit => new Option(unit.name, unit.code)));
                 const customerCode = fields.customer_code.value;
                 fields.customer_code.replaceChildren(new Option('Pilih customer', ''));
                 data.customers.forEach(customer => fields.customer_code.add(new Option(customer.code + ' — ' + customer.name, customer.code)));
                 if (data.customers.some(customer => customer.code === customerCode)) fields.customer_code.value = customerCode;
-                newSale.disabled = !data.customers.length;
+                newSale.disabled = false;
+                manageStock.hidden = !data.can_manage_stock;
                 update();
             }
             historyRange = { start: result.date_from, end: result.date_to };
@@ -378,7 +653,8 @@ function renderPos(view) {
             exportLink.href = 'pos.php?' + new URLSearchParams({export: 'xlsx', date_from: historyRange.start, date_to: historyRange.end});
             exportLink.hidden = false;
             renderSales(result.sales);
-            feedback.textContent = [message, result.sales.length ? '' : 'Belum ada penjualan pada rentang ini.'].filter(Boolean).join(' ');
+            feedback.textContent = [message, result.sales.length ? '' : 'Belum ada penjualan pada rentang ini.',
+                items.size ? '' : missingItemPrices].filter(Boolean).join(' ');
         } catch (failure) {
             if (!page.isConnected || current !== listRequest) return;
             feedback.textContent = [message, failure.message].filter(Boolean).join(' ');
@@ -392,13 +668,29 @@ function renderPos(view) {
             }
         }
     }
-    fields.dpp.addEventListener('input', event => {
-        const input = fields.dpp;
-        formatIdrInput(event, 17);
-        input.setCustomValidity(!input.value || scaled(parseIdrInput(input.value, 17), 2) > 0n ? '' :
-            'Masukkan DPP lebih dari nol, misalnya 12.500,50.');
+    addLine.addEventListener('click', () => addItem().focus());
+    refreshItems.addEventListener('click', async () => {
+        refreshingItems = true;
+        update();
+        try {
+            const result = await request('?items_only=1');
+            items = new Map(result.items.map(item => [item.sku, item]));
+            for (const control of lines.querySelectorAll('[data-sku]')) populateItemOptions(control, control.value);
+            if (items.size && !lines.rows.length) addItem();
+            error.textContent = items.size ? 'Daftar barang diperbarui. Periksa kembali harga dan rincian.' : '';
+            await loadSaleStock(true);
+        } catch (failure) {
+            error.textContent = failure.message;
+        } finally {
+            refreshingItems = false;
+            update();
+        }
     });
-    form.addEventListener('input', () => { if (data) update(); });
+    form.addEventListener('input', event => {
+        if (!data) return;
+        if (event.target === fields.unit || event.target === fields.sale_date) loadSaleStock();
+        update();
+    });
     billFields.fee.addEventListener('input', event => {
         formatIdrInput(event, 18);
         updateBillNet();
@@ -455,14 +747,26 @@ function renderPos(view) {
     saleDialog.addEventListener('cancel', event => { if (saving && !form.hidden) event.preventDefault(); });
     form.addEventListener('submit', async event => {
         event.preventDefault();
-        if (saving) return;
-        const amount = parseIdrInput(fields.dpp.value, 17);
-        if (scaled(amount, 2) <= 0n || !fields.transaction_description.value.trim()) {
-            error.textContent = 'Isi keterangan transaksi dan DPP lebih dari nol.';
+        if (save.disabled || saving || refreshingItems) return;
+        const details = Array.from(lines.rows, row => {
+            const sku = row.querySelector('[data-sku]').value;
+            const quantity = decimalQuantity(row.querySelector('[data-quantity]').value);
+            return { sku, quantity, revision: String(items.get(sku)?.revision ?? '') };
+        });
+        if (!details.length || details.some(line => !line.revision || scaled(line.quantity, 3) === 0n)) {
+            error.textContent = 'Pilih barang dan isi jumlah lebih dari nol dengan maksimal tiga desimal.';
+            return;
+        }
+        if (new Set(details.map(line => line.sku)).size !== details.length) {
+            error.textContent = 'Setiap barang hanya boleh dipilih satu kali. Gabungkan jumlah pada baris yang sama.';
+            return;
+        }
+        if (!fields.transaction_description.value.trim()) {
+            error.textContent = 'Isi keterangan transaksi.';
             return;
         }
         const values = new FormData(form);
-        values.set('dpp', amount);
+        values.set('lines', JSON.stringify(details));
         values.set('request_key', key);
         values.set('csrf', document.querySelector('.account input[name="csrf"]').value);
         error.textContent = '';
@@ -483,10 +787,11 @@ function renderPos(view) {
             await load('', range);
         } catch (failure) {
             error.textContent = failure.message;
+            loadSaleStock(true);
         } finally {
             saving = false;
             cancelSale.disabled = false;
-            again.disabled = !data.customers.length;
+            again.disabled = false;
             if (data) update();
         }
     });

@@ -7,7 +7,13 @@ function usp_payment_methods()
 
 function usp_posting_rules()
 {
-    return array('DEPOSIT' => null, 'DISBURSE' => '110014', 'REPAYMENT' => '110014', 'INTEREST' => '510074');
+    return array('DEPOSIT' => null, 'DISBURSE' => '110014', 'REPAYMENT' => '110014', 'INTEREST' => '510074',
+        'DISBURSE_ELECTRO' => '110015');
+}
+
+function usp_electro_cash_accounts()
+{
+    return array('UNIT TOKO' => '110009', 'UNIT USP' => '110010');
 }
 
 function usp_date_range($start, $end)
@@ -21,7 +27,9 @@ function usp_history_rows($start, $end, $size = null, $offset = 0)
 {
     $sql = 'SELECT t.document_number, t.transaction_date, t.member_code, t.member_name, t.member_status, t.type_name,
         t.payment_method, t.principal, t.service_amount, t.withholding_tax, t.net_cash, t.account_code, a.name AS account_name,
-        t.description FROM usp_transactions t JOIN coa_accounts a ON a.code = t.account_code
+        t.description, u.name AS unit_name, CAST(t.journal_id AS CHAR) AS journal_id
+        FROM usp_transactions t JOIN coa_accounts a ON a.code = t.account_code
+        LEFT JOIN journal_entries e ON e.id = t.journal_id LEFT JOIN business_units u ON u.code = e.business_unit_code
         WHERE t.transaction_date BETWEEN ? AND ? ORDER BY t.transaction_date DESC, t.id DESC';
     if ($size !== null) return query($sql . ' LIMIT ? OFFSET ?', array($start, $end, $size, $offset));
     return query($sql, array($start, $end));
@@ -89,6 +97,8 @@ function usp_validate_transaction($input)
     }
     $row['principal'] = usp_amount($input['principal'] ?? '0', 'Nominal pokok');
     $row['service_amount'] = usp_amount($input['service_amount'] ?? '0', 'Jasa, bunga, atau provisi');
+    $row['unit'] = $input['unit'] ?? 'UNIT USP';
+    if (!in_array($row['unit'], business_units(), true)) throw new InvalidArgumentException('Pilih unit usaha yang valid.');
     return $row;
 }
 
@@ -186,6 +196,17 @@ function usp_posting($transaction, $rule, $counterpart)
             $net = $principal - $service;
             $entries = array(array($counterpart, $principal, 0), array('410066', 0, $service), array($cash, 0, $net));
             break;
+        case 'DISBURSE_ELECTRO':
+            $electroCash = usp_electro_cash_accounts()[$transaction['unit']] ?? null;
+            if ($method !== 'TUNAI' || !$electroCash) {
+                throw new InvalidArgumentException('Pencairan Elektro menggunakan Tunai dari Unit Toko atau Unit USP.');
+            }
+            if ($service <= 0 || $service >= $principal) {
+                throw new InvalidArgumentException('Pendapatan elektronik harus lebih dari nol dan lebih kecil dari nominal pokok.');
+            }
+            $net = $principal - $service;
+            $entries = array(array($counterpart, $principal, 0), array($electroCash, 0, $net), array('410065', 0, $service));
+            break;
         case 'REPAYMENT':
             $net = $principal + $service;
             $entries = array(array($cash, $net, 0), array($counterpart, 0, $principal), array('410061', 0, $service));
@@ -235,8 +256,8 @@ function usp_save_transaction($transaction, $userId)
             $lines[] = $entry;
         }
         $number = next_document_number('USP', substr($date, 0, 4), substr($date, 5, 2));
-        query('INSERT INTO journal_entries (source_type, source_number, journal_date, description) VALUES (?, ?, ?, ?)',
-            array('USP', $number, $date, $type['name'] . ' ' . $number));
+        query('INSERT INTO journal_entries (source_type, source_number, journal_date, description, business_unit_code) VALUES (?, ?, ?, ?, ?)',
+            array('USP', $number, $date, $type['name'] . ' ' . $number, $transaction['unit']));
         $journal = (string) db()->Insert_ID();
         foreach ($lines as $index => $entry) {
             query('INSERT INTO journal_lines (journal_id, line_number, account_code, debit, credit) VALUES (?, ?, ?, ?, ?)',

@@ -57,11 +57,11 @@ try {
         exit;
     }
     $result = settlement_history($view, $_GET['page'] ?? '1');
-    $intermediary = query('SELECT code, name FROM coa_accounts WHERE code = ?', array(SETTLEMENT_INTERMEDIARY_ACCOUNT))->fields;
     json_reply(200, $result + array(
         'today' => date('Y-m-d'), 'book_year' => coa_book_year(), 'csrf' => $csrf,
-        'units' => settlement_units(), 'accounts' => settlement_transfer_accounts(),
-        'intermediary_account' => $intermediary ?: array('code' => SETTLEMENT_INTERMEDIARY_ACCOUNT, 'name' => ''),
+        'units' => business_unit_options(), 'accounts' => settlement_transfer_accounts(),
+        'transfer_intermediary_accounts' => settlement_transfer_intermediary_accounts(),
+        'qris_intermediary_accounts' => qris_intermediary_accounts(),
         'banks' => array_values(array_filter(po_payment_accounts(), function ($account) {
             return $account['code'] !== '110009';
         }))

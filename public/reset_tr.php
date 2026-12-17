@@ -102,7 +102,7 @@ try {
             </details>
             <?php if (array_sum($counts) > 0): ?>
                 <form method="post" class="module-panel login-form">
-                    <p class="error">Tindakan ini menghapus transaksi semua tahun buku secara permanen. Data master, pengguna, dan saldo awal dipertahankan.</p>
+                    <p class="error">Tindakan ini menghapus transaksi semua tahun buku, termasuk saldo awal dan closing stok. Data master, pengguna, serta saldo awal COA dan pinjaman USP dipertahankan.</p>
                     <input type="hidden" name="csrf" value="<?= e($_SESSION['csrf']) ?>">
                     <label class="reset-checkbox"><input type="checkbox" name="backup_ready" value="1" required>
                         Backup sudah tersedia dan seluruh penulisan transaksi sudah dihentikan.</label>

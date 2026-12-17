@@ -116,7 +116,7 @@ function renderTrialBalance(view) {
             if (token !== request || !root.isConnected) return;
             if (!response.ok) throw Error(report.error);
             if (!ready) {
-                report.units.forEach(unit => form.elements.unit.add(new Option(unit, unit)));
+                report.units.forEach(unit => form.elements.unit.add(new Option(unit.name, unit.code)));
                 Object.entries(report.filters).forEach(([key, value]) => { form.elements[key].value = value; });
                 ready = true;
                 submit.disabled = false;

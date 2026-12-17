@@ -1,0 +1,2 @@
+ALTER TABLE purchase_orders
+    ADD COLUMN unit_code ENUM('PUSAT', 'UNIT TOKO', 'UNIT USP') NOT NULL DEFAULT 'UNIT TOKO';

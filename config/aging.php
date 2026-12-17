@@ -49,7 +49,7 @@ function aging_report($cutoff)
         GROUP BY m.code, m.name
         UNION ALL
         SELECT 'ap', i.document_number, i.supplier_code, o.supplier_name, i.invoice_date, i.due_date,
-            i.total - COALESCE(p.amount, 0.00)
+            COALESCE(i.supplier_total, i.total) - COALESCE(p.amount, 0.00)
         FROM supplier_invoices i
         JOIN purchase_orders o ON o.id = i.order_id
         CROSS JOIN report_dates d

@@ -17,7 +17,7 @@
 --
 -- Saldo awal COA dan pokok pinjaman USP dipertahankan bersama seluruh master,
 -- pengaturan, pengguna, dan hak akses. Periksa saldo awal sebelum mulai posting.
--- Stok kuantitas kembali nol karena bersumber dari mutasi persediaan.
+-- Mutasi, saldo awal, dan closing stok dihapus. Isi kembali stok opname sebelum penjualan.
 -- Seri nomor dokumen dimulai ulang. ID internal AUTO_INCREMENT tetap berjalan.
 -- Audit transaksi dihapus. Audit login dan perubahan master dipertahankan.
 
@@ -30,13 +30,14 @@ SQL SECURITY INVOKER
 BEGIN
     DECLARE v_tables VARCHAR(1024) DEFAULT CONCAT(
         'supplier_payments,supplier_invoices,goods_receipts,purchase_order_lines,purchase_orders,',
+        'direct_goods_receipt_lines,direct_goods_receipts,',
         'pos_bill_payments,pos_receivables,pos_qris_queue,pos_sale_lines,pos_sales,',
-        'usp_qris_settlements,usp_transactions,fund_transfers,manual_journals,inventory_movements,',
+        'usp_qris_settlements,usp_transactions,fund_transfers,manual_journals,inventory_movements,inventory_stock_balances,inventory_stock_periods,',
         'journal_lines,journal_entries,document_sequences,audit_log'
     );
     DECLARE v_audit_codes VARCHAR(512) DEFAULT CONCAT(
-        'PO_CREATE,PO_UPDATE,PO_CANCEL,PO_RECEIVE,PO_INVOICE,PO_PAYMENT,PO_CLOSE_ZERO,',
-        'POS_SALE,POS_AR,POS_QRIS,USP_TRANSACTION,USP_QRIS,RAK,MANUAL_JOURNAL'
+        'PO_CREATE,PO_UPDATE,PO_CANCEL,PO_RECEIVE,DIRECT_RECEIVE,PO_INVOICE,PO_PAYMENT,PO_CLOSE_ZERO,',
+        'POS_SALE,POS_AR,POS_QRIS,USP_TRANSACTION,USP_QRIS,RAK,MANUAL_JOURNAL,STOCK_OPENING,STOCK_CLOSING'
     );
     DECLARE EXIT HANDLER FOR SQLEXCEPTION
     BEGIN
@@ -80,6 +81,8 @@ BEGIN
         DELETE FROM goods_receipts;
         DELETE FROM purchase_order_lines;
         DELETE FROM purchase_orders;
+        DELETE FROM direct_goods_receipt_lines;
+        DELETE FROM direct_goods_receipts;
 
         DELETE FROM pos_bill_payments;
         DELETE FROM pos_receivables;
@@ -92,6 +95,8 @@ BEGIN
         DELETE FROM fund_transfers;
         DELETE FROM manual_journals;
         DELETE FROM inventory_movements;
+        DELETE FROM inventory_stock_balances;
+        DELETE FROM inventory_stock_periods;
         DELETE FROM journal_lines;
         DELETE FROM journal_entries;
 
@@ -109,6 +114,8 @@ BEGIN
     UNION ALL SELECT 'goods_receipts', COUNT(*) FROM goods_receipts
     UNION ALL SELECT 'purchase_order_lines', COUNT(*) FROM purchase_order_lines
     UNION ALL SELECT 'purchase_orders', COUNT(*) FROM purchase_orders
+    UNION ALL SELECT 'direct_goods_receipt_lines', COUNT(*) FROM direct_goods_receipt_lines
+    UNION ALL SELECT 'direct_goods_receipts', COUNT(*) FROM direct_goods_receipts
     UNION ALL SELECT 'pos_bill_payments', COUNT(*) FROM pos_bill_payments
     UNION ALL SELECT 'pos_receivables', COUNT(*) FROM pos_receivables
     UNION ALL SELECT 'pos_qris_queue', COUNT(*) FROM pos_qris_queue
@@ -119,6 +126,8 @@ BEGIN
     UNION ALL SELECT 'fund_transfers', COUNT(*) FROM fund_transfers
     UNION ALL SELECT 'manual_journals', COUNT(*) FROM manual_journals
     UNION ALL SELECT 'inventory_movements', COUNT(*) FROM inventory_movements
+    UNION ALL SELECT 'inventory_stock_balances', COUNT(*) FROM inventory_stock_balances
+    UNION ALL SELECT 'inventory_stock_periods', COUNT(*) FROM inventory_stock_periods
     UNION ALL SELECT 'journal_lines', COUNT(*) FROM journal_lines
     UNION ALL SELECT 'journal_entries', COUNT(*) FROM journal_entries
     UNION ALL SELECT 'document_sequences', COUNT(*) FROM document_sequences

@@ -7,7 +7,7 @@ function settlement_export_sheet($view)
     $rak = $view === 'RAK';
     $settled = $view === 'SETTLED';
     $headers = $rak
-        ? array('Bukti RAK', 'Tanggal', 'Unit Pengirim', 'Akun Keluar', 'Unit Penerima', 'Akun Masuk', 'Nominal (Rp)', 'Keterangan')
+        ? array('Bukti RAK', 'Tanggal', 'Unit Pengirim', 'Akun Keluar', 'Unit Penerima', 'Akun Masuk', 'Nominal (Rp)', 'Keterangan', 'Akun Perantara')
         : array('Bukti Sumber', 'Tanggal Transaksi', 'Unit', 'Customer / Anggota', 'Bruto (Rp)');
     $banks = array();
     if ($settled) {
@@ -27,10 +27,11 @@ function settlement_export_sheet($view)
         if ($rak) {
             $values = array($row['document_number'], $row['transfer_date'],
                 $row['from_unit'], $row['from_account'] . ' · ' . $row['from_name'],
-                $row['to_unit'], $row['to_account'] . ' · ' . $row['to_name'], $row['amount'], $row['description']);
+                $row['to_unit'], $row['to_account'] . ' · ' . $row['to_name'], $row['amount'], $row['description'],
+                $row['intermediary_code'] ? $row['intermediary_code'] . ' · ' . $row['intermediary_name'] : '');
             $amounts = array(6);
         } else {
-            $unit = $row['source'] === 'POS' ? 'UNIT TOKO' : 'UNIT USP';
+            $unit = $row['unit_name'] ?? $row['unit_code'];
             $values = array($row['document_number'], $row['source_date'], $unit, $row['party'], $row['gross']);
             $amounts = array(4);
             if ($settled) {

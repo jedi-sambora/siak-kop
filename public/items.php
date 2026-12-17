@@ -39,7 +39,7 @@ try {
     }
     session_write_close();
     $rows = array();
-    foreach (query('SELECT i.sku, i.name, u.code AS unit, u.name AS unit_name, i.active, i.revision
+    foreach (query('SELECT i.sku, i.name, u.code AS unit, u.name AS unit_name, i.active, i.revision, i.sale_price, i.unit_cost
         FROM items i INNER JOIN item_units u ON i.unit = u.code ORDER BY i.sku') as $row) {
         $rows[] = $row;
     }

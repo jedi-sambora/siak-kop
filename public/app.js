@@ -9,6 +9,8 @@
     const menuToggle = document.querySelector('#menu-toggle');
     const menuLabel = menuToggle.querySelector('span');
     const compactLayout = matchMedia('(max-width: 820px)');
+    const previewDialog = document.querySelector('#journal-preview');
+    const previewContent = document.querySelector('#journal-preview-content');
     let routeRequest = 0;
 
     function setMenuVisible(visible) {
@@ -43,10 +45,14 @@
 
     async function loadModule() {
         const request = ++routeRequest;
-        const key = location.hash.slice(1);
+        const route = location.hash.slice(1);
+        const directReceipts = route === 'pembelian/penerimaan-tanpa-po';
+        const key = directReceipts ? 'pembelian' : route;
         content.setAttribute('aria-busy', 'true');
         status.textContent = '';
         body.replaceChildren();
+        previewDialog.close();
+        previewContent.replaceChildren();
         heading.classList.remove('module-heading-inline');
         description.textContent = 'Memuat halaman…';
         try {
@@ -63,7 +69,7 @@
             title.textContent = data.title;
             description.textContent = data.description;
             heading.classList.toggle('module-heading-inline', ['pembelian', 'pos', 'usp', 'settlement', 'jurnal', 'neraca-saldo', 'laporan', 'aging'].includes(data.id));
-            document.title = data.title + ' · SIAK-KOP';
+            document.title = (directReceipts ? 'Penerimaan Barang Tanpa PO' : data.title) + ' · SIAK-KOP';
             document.querySelectorAll('[data-module]').forEach(link => {
                 if (link.dataset.module === data.id) link.setAttribute('aria-current', 'page');
                 else link.removeAttribute('aria-current');
@@ -75,7 +81,8 @@
             } else if (data.id === 'users') {
                 renderUsers(body);
             } else if (data.id === 'pembelian') {
-                renderPurchaseOrders(body);
+                if (directReceipts) renderDirectGoodsReceipts(body);
+                else renderPurchaseOrders(body);
             } else if (data.id === 'pos') {
                 renderPos(body);
             } else if (data.id === 'usp') {

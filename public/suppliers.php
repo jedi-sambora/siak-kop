@@ -47,7 +47,7 @@ try {
     foreach (query("SELECT s.code, s.name, s.npwp, s.pkp_status, s.payment_days, s.address, s.contact, s.revision,
         COALESCE(ap.total, 0.00) AS payable_open
         FROM suppliers s LEFT JOIN (
-            SELECT i.supplier_code, SUM(i.total) AS total FROM supplier_invoices i
+            SELECT i.supplier_code, SUM(COALESCE(i.supplier_total, i.total)) AS total FROM supplier_invoices i
             JOIN purchase_orders p ON p.id = i.order_id WHERE p.status = 'INVOICED' GROUP BY i.supplier_code
         ) ap ON ap.supplier_code = s.code ORDER BY s.code") as $row) {
         $row['ppn_percent'] = $row['pkp_status'] === 'PKP' ? $rate['setting_value'] : '0';

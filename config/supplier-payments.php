@@ -45,11 +45,12 @@ function po_post_payment($input, $user)
 
     $number = '';
     db_transaction(function () use ($id, $revision, $date, $account, $reference, $user, &$number) {
-        $order = query('SELECT status, revision FROM purchase_orders WHERE id = ? FOR UPDATE', array($id))->fields;
+        $order = query('SELECT status, revision, unit_code FROM purchase_orders WHERE id = ? FOR UPDATE', array($id))->fields;
         if (!$order || $order['status'] !== 'INVOICED' || (string) $order['revision'] !== $revision) {
             throw new DomainException('PO sudah berubah atau belum siap dilunasi. Muat ulang daftar PO.');
         }
-        $invoice = query('SELECT document_number, invoice_date, total FROM supplier_invoices WHERE order_id = ?', array($id))->fields;
+        $invoice = query('SELECT document_number, invoice_date, COALESCE(supplier_total, total) AS total
+            FROM supplier_invoices WHERE order_id = ?', array($id))->fields;
         if (!$invoice || $date < $invoice['invoice_date']) {
             throw new InvalidArgumentException('Tanggal pelunasan tidak boleh sebelum tanggal invoice.');
         }
@@ -67,8 +68,8 @@ function po_post_payment($input, $user)
             if (!query('SELECT code FROM coa_accounts WHERE code = ? FOR SHARE', array('210039'))->fields) {
                 throw new DomainException('Akun Utang Usaha 210039 belum tersedia di Master COA.');
             }
-            query('INSERT INTO journal_entries (source_type, source_number, journal_date, description) VALUES (?, ?, ?, ?)',
-                array('PO_PAYMENT', $number, $date, 'Pelunasan invoice ' . $invoice['document_number']));
+            query('INSERT INTO journal_entries (source_type, source_number, journal_date, description, business_unit_code) VALUES (?, ?, ?, ?, ?)',
+                array('PO_PAYMENT', $number, $date, 'Pelunasan invoice ' . $invoice['document_number'], $order['unit_code']));
             $journal = (string) db()->Insert_ID();
             query('INSERT INTO journal_lines (journal_id, line_number, account_code, debit, credit)
                 VALUES (?, 1, ?, ?, 0), (?, 2, ?, 0, ?)',

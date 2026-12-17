@@ -1,5 +1,7 @@
 <?php
 
+require_once __DIR__ . '/business-units.php';
+
 function coa_book_year()
 {
     $row = query("SELECT setting_value FROM app_settings WHERE setting_key = 'book_year'")->fields;
@@ -30,7 +32,7 @@ function coa_validate($input)
         throw new InvalidArgumentException('Nama akun dan subkategori wajib diisi sesuai batas panjang.');
     }
     if (!in_array($row['category'], array('ASET', 'KEWAJIBAN', 'EKUITAS', 'PENDAPATAN', 'BEBAN'), true)
-        || !in_array($row['default_unit'], array('PUSAT', 'UNIT TOKO', 'UNIT USP'), true)
+        || !in_array($row['default_unit'], business_units(), true)
         || !in_array($row['normal_side'], array('D', 'K'), true)) {
         throw new InvalidArgumentException('Kategori, unit, atau saldo normal tidak valid.');
     }

@@ -35,7 +35,7 @@ try {
         }
         exit;
     }
-    json_reply(200, $report + array('units' => settlement_units()));
+    json_reply(200, $report + array('units' => business_unit_options()));
 } catch (InvalidArgumentException $error) {
     json_reply(422, array('error' => $error->getMessage()));
 } catch (Exception $error) {

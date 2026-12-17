@@ -189,6 +189,10 @@ button, input { font: inherit; }
     color: var(--paper);
 }
 .coa-dialog::backdrop { background: #10203999; }
+.coa-dialog.journal-preview-dialog { width: min(76rem, calc(100% - 2rem)); }
+.journal-preview-button { white-space: nowrap; }
+button + .journal-preview-button { margin-inline-start: .35rem; }
+.journal-preview-dialog section + section { margin-top: 1rem; }
 .coa-dialog.settlement-transfer-dialog {
     position: fixed;
     inset: 0;
@@ -309,7 +313,7 @@ button, input { font: inherit; }
 .pos-history-toolbar h2 { font-size: 1.15rem; padding-bottom: .45rem; }
 .pos-history-toolbar .coa-toolbar { margin: 0; }
 .pos-history-toolbar .primary { width: auto; margin: 0 0 0 auto; }
-.pos-sale-dialog { width: min(50rem, calc(100% - 2rem)); }
+.pos-sale-dialog { width: min(68rem, calc(100% - 2rem)); }
 .pos-posted { margin: .65rem 0 1rem; }
 .pos-posted strong { display: block; color: var(--accent); }
 .po-grid { margin: .5rem 0; }
@@ -319,9 +323,9 @@ button, input { font: inherit; }
 .pos-grid-content { max-height: 36rem; }
 .pos-grid-content table { min-width: 118rem; }
 .pos-grid-content th { position: sticky; top: 0; z-index: 1; }
-.pos-grid-content th, .pos-grid-content td:nth-child(1), .pos-grid-content td:nth-child(2),
-.pos-grid-content td:nth-child(16) { white-space: nowrap; }
-.pos-grid-content td:nth-child(n+10):nth-child(-n+13) {
+.pos-grid-content th, .pos-grid-content td:nth-child(-n+3),
+.pos-grid-content td:nth-child(17) { white-space: nowrap; }
+.pos-grid-content td:nth-child(n+11):nth-child(-n+14) {
     text-align: end; white-space: nowrap; font-variant-numeric: tabular-nums;
 }
 .pos-bill-status button { display: block; margin-top: .3rem; white-space: nowrap; }
@@ -341,8 +345,8 @@ button, input { font: inherit; }
 .usp-grid-content table { min-width: 95rem; }
 .usp-grid-content thead th { position: sticky; top: 0; z-index: 1; white-space: nowrap; }
 .usp-grid-content tbody tr:nth-child(even) { background: #eef3f8; }
-.usp-grid-content td:nth-child(-n+3), .usp-grid-content td:nth-child(n+8):nth-child(-n+11) { white-space: nowrap; }
-.usp-grid-content td:nth-child(n+8):nth-child(-n+11) { text-align: end; font-variant-numeric: tabular-nums; }
+.usp-grid-content td:nth-child(-n+4), .usp-grid-content td:nth-child(n+9):nth-child(-n+12) { white-space: nowrap; }
+.usp-grid-content td:nth-child(n+9):nth-child(-n+12) { text-align: end; font-variant-numeric: tabular-nums; }
 .usp-grid-content tfoot :is(th, td) { position: sticky; bottom: 0; z-index: 1; background: #e5f3ef; border-top: 1px solid var(--line); font-weight: 650; white-space: nowrap; }
 .usp-grid-content tfoot td { text-align: end; font-variant-numeric: tabular-nums; }
 .usp-summary { flex: 1 1 auto; font-weight: 650; }

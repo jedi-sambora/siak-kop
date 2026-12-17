@@ -1,5 +1,7 @@
 <?php
 
+require_once __DIR__ . '/business-units.php';
+
 function po_can_cancel($user)
 {
     return strtoupper(trim($user['role'])) === 'ADMIN';
@@ -90,7 +92,8 @@ function po_list($input)
         $conditions[] = 'p.status = ?';
         $params[] = $status;
     }
-    $from = ' FROM purchase_orders p LEFT JOIN goods_receipts r ON r.order_id = p.id';
+    $from = ' FROM purchase_orders p LEFT JOIN goods_receipts r ON r.order_id = p.id
+        LEFT JOIN supplier_invoices i ON i.order_id = p.id LEFT JOIN supplier_payments pay ON pay.order_id = p.id';
     if ($conditions) $from .= ' WHERE ' . implode(' AND ', $conditions);
     $result = array();
     db_transaction(function () use ($from, $params, $size, $page, &$result) {
@@ -100,7 +103,9 @@ function po_list($input)
         $offset = ($page - 1) * $size;
         $orders = array();
         foreach (query('SELECT CAST(p.id AS CHAR) AS id, p.document_number, p.document_date, p.supplier_name,
-            p.status, p.dpp, p.ppn, p.revision, r.document_number AS receipt_number'
+            p.status, p.dpp, p.ppn, p.revision, r.document_number AS receipt_number, p.unit_code,
+            CAST(r.journal_id AS CHAR) AS receipt_journal_id, CAST(i.journal_id AS CHAR) AS invoice_journal_id,
+            CAST(pay.journal_id AS CHAR) AS payment_journal_id'
             . $from . ' ORDER BY p.id DESC LIMIT ? OFFSET ?',
             array_merge($params, array($size, $offset))) as $row) {
             $orders[] = $row;
@@ -119,6 +124,7 @@ function po_validate($input)
     $revision = $field('revision');
     $date = $field('document_date');
     $supplier = strtoupper($field('supplier_code'));
+    $unit = $field('unit');
     $notes = $field('notes');
     if ($id !== '' && (!preg_match('/\A[1-9][0-9]{0,18}\z/', $id) || !ctype_digit($revision))) {
         throw new InvalidArgumentException('Versi dokumen tidak valid.');
@@ -126,13 +132,16 @@ function po_validate($input)
     if (!po_valid_date($date)) {
         throw new InvalidArgumentException('Tanggal PO tidak valid.');
     }
+    if (!in_array($unit, business_units(), true)) {
+        throw new InvalidArgumentException('Pilih unit usaha yang valid.');
+    }
     if (!preg_match('/\A[A-Z0-9][A-Z0-9-]{0,23}\z/', $supplier)
         || !preg_match('/\A(?:[^\p{C}]|\r|\n){0,500}\z/u', $notes)) {
         throw new InvalidArgumentException('Pilih supplier dan periksa catatan (maksimal 500 karakter).');
     }
     $lines = json_decode($field('lines'), true);
-    return array('id' => $id, 'revision' => $revision, 'date' => $date, 'supplier' => $supplier, 'notes' => $notes,
-        'lines' => purchase_validate_lines($lines));
+    return array('id' => $id, 'revision' => $revision, 'date' => $date, 'supplier' => $supplier, 'unit' => $unit,
+        'notes' => $notes, 'lines' => purchase_validate_lines($lines));
 }
 
 function purchase_validate_lines($lines)
@@ -193,17 +202,18 @@ function po_save($po, $userId)
             }
             $details[] = array($item['sku'], $item['item_name'], $item['unit_code'], $line['quantity'], $line['unit_price']);
         }
-        $values = array($po['date'], $supplier['code'], $supplier['name'], $supplier['pkp_status'], $rate, $po['notes']);
+        $values = array($po['date'], $supplier['code'], $supplier['name'], $supplier['pkp_status'], $rate, $po['notes'], $po['unit']);
         if ($id === '') {
             $number = next_document_number('PO', substr($po['date'], 0, 4), substr($po['date'], 5, 2));
             $values[] = $number;
-            query('INSERT INTO purchase_orders (document_date, supplier_code, supplier_name, pkp_status, ppn_percent, notes, document_number)
-                VALUES (?, ?, ?, ?, ?, ?, ?)', $values);
+            query('INSERT INTO purchase_orders
+                (document_date, supplier_code, supplier_name, pkp_status, ppn_percent, notes, unit_code, document_number)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)', $values);
             $id = (string) db()->Insert_ID();
         } else {
             $values[] = $id;
             query('UPDATE purchase_orders SET document_date = ?, supplier_code = ?, supplier_name = ?, pkp_status = ?,
-                ppn_percent = ?, notes = ?, revision = revision + 1 WHERE id = ?', $values);
+                ppn_percent = ?, notes = ?, unit_code = ?, revision = revision + 1 WHERE id = ?', $values);
             query('DELETE FROM purchase_order_lines WHERE order_id = ?', array($id));
         }
         foreach ($details as $numberInOrder => $line) {

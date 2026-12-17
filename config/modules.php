@@ -7,10 +7,11 @@ $modules = array(
         'Supplier' => array('ACCOUNTING', 'GUDANG_TOKO'),
         'Anggota' => array('ACCOUNTING', 'TELLER_USP'),
         'Customer' => array('ACCOUNTING', 'GUDANG_TOKO'),
-        'Barang' => array('ACCOUNTING', 'GUDANG_TOKO')
+        'Barang' => array('ACCOUNTING', 'GUDANG_TOKO'),
+        'Unit Usaha' => array('ACCOUNTING')
     )),
     'pembelian' => array('Pembelian Toko', 'cart-shopping', 'Pesanan, penerimaan, faktur, retur, dan pelunasan pemasok.', array('ACCOUNTING', 'PAJAK', 'GUDANG_TOKO', 'KASIR_TOKO'), array()),
-    'pos' => array('Kasir POS', 'cash-register', 'Penjualan dan penerimaan piutang toko.', array('ACCOUNTING', 'KASIR_TOKO'), array()),
+    'pos' => array('Transaksi Toko', 'cash-register', 'Penjualan dan penerimaan piutang toko.', array('ACCOUNTING', 'KASIR_TOKO'), array()),
     'usp' => array('Simpan Pinjam', 'piggy-bank', 'Simpanan, pencairan, dan angsuran anggota.', array('ACCOUNTING', 'TELLER_USP'), array()),
     'settlement' => array('QRIS & Ayat Silang', 'money-bill-transfer', 'Pencairan QRIS dan pemindahan dana antarunit.', array('ACCOUNTING'), array()),
     'jurnal' => array('Jurnal & Buku Besar', 'book', 'Jurnal transaksi, penyesuaian, dan mutasi akun.', array('ACCOUNTING', 'PAJAK'), array()),

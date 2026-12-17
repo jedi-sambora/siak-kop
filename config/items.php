@@ -16,6 +16,15 @@ function item_validate($input)
     if (!in_array($row['active'], array('0', '1'), true)) {
         throw new InvalidArgumentException('Status barang tidak valid.');
     }
+    foreach (array('sale_price' => 'Harga jual', 'unit_cost' => 'HPP') as $field => $label) {
+        if (!array_key_exists($field, $input)) continue;
+        $value = $input[$field];
+        if (!is_string($value) || ($value !== '' && (!preg_match('/\A[0-9]{1,9}(?:\.[0-9]{1,2})?\z/', $value)
+            || ($field === 'sale_price' && (float) $value <= 0)))) {
+            throw new InvalidArgumentException($label . ' tidak valid. Gunakan maksimal sembilan digit dan dua desimal. Harga jual harus lebih dari nol.');
+        }
+        $row[$field] = $value === '' ? null : $value;
+    }
     $row['active'] = (int) $row['active'];
     return $row;
 }
@@ -27,18 +36,19 @@ function item_save($row, $revision, $userId)
         if (!$unit) {
             throw new InvalidArgumentException('Pilih kode satuan yang terdaftar di Master Satuan.');
         }
-        $existing = query('SELECT revision FROM items WHERE sku = ? FOR UPDATE', array($row['sku']))->fields;
+        $existing = query('SELECT revision, sale_price, unit_cost FROM items WHERE sku = ? FOR UPDATE', array($row['sku']))->fields;
         if ($revision === '' && $existing) {
             throw new DomainException('SKU sudah digunakan.');
         }
         if ($revision !== '' && (!$existing || (string) $existing['revision'] !== $revision)) {
             throw new DomainException('Data barang telah berubah. Muat ulang sebelum menyimpan.');
         }
-        $values = array($row['name'], $unit['code'], $row['active'], $row['sku']);
+        $prices = $row + ($existing ?: array()) + array('sale_price' => null, 'unit_cost' => null);
+        $values = array($row['name'], $unit['code'], $row['active'], $prices['sale_price'], $prices['unit_cost'], $row['sku']);
         if ($existing) {
-            query('UPDATE items SET name = ?, unit = ?, active = ?, revision = revision + 1 WHERE sku = ?', $values);
+            query('UPDATE items SET name = ?, unit = ?, active = ?, sale_price = ?, unit_cost = ?, revision = revision + 1 WHERE sku = ?', $values);
         } else {
-            query('INSERT INTO items (name, unit, active, sku) VALUES (?, ?, ?, ?)', $values);
+            query('INSERT INTO items (name, unit, active, sale_price, unit_cost, sku) VALUES (?, ?, ?, ?, ?, ?)', $values);
         }
         audit($userId, $existing ? 'ITEM_UPDATE' : 'ITEM_CREATE', $row['sku']);
     });

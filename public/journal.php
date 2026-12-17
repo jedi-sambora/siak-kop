@@ -17,10 +17,22 @@ try {
     $user = current_user();
     if (!$user) json_reply(401, array('error' => 'Sesi berakhir. Silakan masuk kembali.'));
     $modules = require dirname(__DIR__) . '/config/modules.php';
-    if (!isset($modules['jurnal']) || !module_allows($user, 'jurnal', $modules)) {
+    $preview = journal_text($_GET, 'module');
+    $previewSources = journal_preview_sources();
+    if ($preview !== '' && !isset($previewSources[$preview])) {
+        throw new InvalidArgumentException('Modul preview jurnal tidak valid.');
+    }
+    if ($preview !== '' && $method !== 'GET') {
+        header('Allow: GET');
+        json_reply(405, array('error' => 'Preview jurnal hanya untuk melihat data.'));
+    }
+    $module = $preview === '' ? 'jurnal' : $preview;
+    if (!isset($modules[$module]) || !module_allows($user, $module, $modules)) {
+        if ($preview !== '') json_reply(403, array('error' => 'Anda tidak memiliki akses ke preview jurnal modul ini.'));
         json_reply(403, array('error' => 'Anda tidak memiliki akses ke Jurnal Umum & Buku Besar.'));
     }
-    $canPost = $user['role_code'] === 'ACCOUNTING';
+    $allowedSources = $previewSources[$preview] ?? array();
+    $canPost = $preview === '' && $user['role_code'] === 'ACCOUNTING';
     $csrf = $_SESSION['csrf'];
     if ($method === 'POST') {
         if (!$canPost) json_reply(403, array('error' => 'Hanya Accounting yang dapat membukukan jurnal manual.'));
@@ -32,20 +44,42 @@ try {
         json_reply(201, array('message' => 'Jurnal ' . $number . ' dibukukan.', 'document_number' => $number));
     }
     if (isset($_GET['id'])) {
-        $rows = journal_detail($_GET['id']);
+        $rows = journal_detail($_GET['id'], $allowedSources);
         if (!$rows) json_reply(404, array('error' => 'Jurnal tidak ditemukan.'));
         json_reply(200, array('rows' => $rows));
     }
     $year = coa_book_year();
     $today = date('Y-m-d');
+    $selectedFilters = null;
+    if (isset($_GET['ids'])) {
+        $ids = journal_text($_GET, 'ids');
+        if (!$allowedSources || !preg_match('/\A[1-9][0-9]{0,19}(?:,[1-9][0-9]{0,19}){0,2}\z/', $ids)) {
+            throw new InvalidArgumentException('Pilih bukti jurnal yang valid untuk preview.');
+        }
+        $ids = array_unique(explode(',', $ids));
+        $rows = journal_details($ids, $allowedSources);
+        if (count(array_unique(array_column($rows, 'preview_id'))) !== count($ids)) {
+            json_reply(404, array('error' => 'Jurnal transaksi tidak ditemukan.'));
+        }
+        if (($_GET['export'] ?? '') !== 'xlsx') json_reply(200, array('rows' => $rows));
+        $selectedFilters = journal_filters(array('date_from' => $rows[0]['journal_date'],
+            'date_to' => $rows[count($rows) - 1]['journal_date']), $year, $today);
+        $selectedFilters['journal_ids'] = $ids;
+    }
     if (($_GET['metadata'] ?? '') === '1') {
         json_reply(200, array(
             'defaults' => journal_filters(array(), $year, $today), 'year' => $year, 'today' => $today,
-            'units' => settlement_units(), 'sources' => journal_source_options(), 'can_post' => $canPost, 'csrf' => $csrf,
+            'units' => business_unit_options(), 'sources' => journal_source_options($allowedSources), 'can_post' => $canPost, 'csrf' => $csrf,
             'accounts' => query('SELECT code, name FROM coa_accounts ORDER BY code')->GetArray()
         ));
     }
-    $filters = journal_filters($_GET, $year, $today);
+    $filters = $selectedFilters ?? journal_filters($_GET, $year, $today);
+    if ($allowedSources) {
+        if ($filters['view'] !== 'journal' || ($filters['source'] !== '' && !in_array($filters['source'], $allowedSources, true))) {
+            throw new InvalidArgumentException('Pilih tipe jurnal yang tersedia pada modul ini.');
+        }
+        $filters['allowed_sources'] = $allowedSources;
+    }
     if (($_GET['export'] ?? '') === 'xlsx') {
         require dirname(__DIR__) . '/config/journal-export.php';
         $title = $filters['view'] === 'ledger' ? 'Buku Besar' : 'Jurnal Umum';

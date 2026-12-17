@@ -68,7 +68,7 @@ try {
         }
         exit;
     }
-    json_reply(200, array('year' => $year, 'rows' => $rows, 'totals' => coa_totals($year)));
+    json_reply(200, array('year' => $year, 'rows' => $rows, 'totals' => coa_totals($year), 'units' => business_unit_options()));
 } catch (InvalidArgumentException $error) {
     json_reply(422, array('error' => $error->getMessage()));
 } catch (DomainException $error) {

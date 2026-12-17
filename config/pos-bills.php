@@ -17,6 +17,7 @@ function pos_close_bill($input, $userId, $canSettle)
         throw new InvalidArgumentException('Aksi atau dokumen POS tidak valid.');
     }
     $settlement = $action === 'settle_qris';
+    $intermediary = $input['intermediary_account'] ?? QRIS_INTERMEDIARY_ACCOUNT;
     if ($settlement && !$canSettle) {
         throw new UnexpectedValueException('Anda tidak memiliki akses untuk mencatat settlement QRIS.');
     }
@@ -27,8 +28,9 @@ function pos_close_bill($input, $userId, $canSettle)
         throw new InvalidArgumentException('Referensi pembayaran maksimal 80 karakter.');
     }
     $number = '';
-    db_transaction(function () use ($id, $settlement, $date, $account, $reference, $fee, $userId, &$number) {
-        $sale = query('SELECT document_number, sale_date, payment_method, customer_code FROM pos_sales WHERE id = ? FOR UPDATE',
+    db_transaction(function () use ($id, $settlement, $date, $account, $intermediary, $reference, $fee, $userId, &$number) {
+        $sale = query('SELECT s.document_number, s.sale_date, s.payment_method, s.customer_code, e.business_unit_code
+            FROM pos_sales s JOIN journal_entries e ON e.id = s.journal_id WHERE s.id = ? FOR UPDATE OF s',
             array($id))->fields;
         if (!$sale || $sale['payment_method'] !== ($settlement ? 'QRIS' : 'KREDIT')) {
             throw new DomainException('Metode bayar transaksi tidak sesuai dengan aksi.');
@@ -50,10 +52,10 @@ function pos_close_bill($input, $userId, $canSettle)
         $kind = $settlement ? 'SETTLE_QRIS' : 'RECEIVE_AR';
         $source = $settlement ? 'POS_QRIS' : 'POS_AR';
         $number = next_document_number($settlement ? 'QRIS' : 'AR', substr($date, 0, 4), substr($date, 5, 2));
-        $entries = $settlement ? fund_qris_entries($account, $bill['gross'], $totals)
+        $entries = $settlement ? fund_qris_entries($account, $bill['gross'], $totals, $intermediary)
             : array(array($account, $bill['gross'], '0'), array('110013', '0', $bill['gross']));
         $journalId = post_fund_journal($source, $number, $date,
-            ($settlement ? 'Settlement QRIS ' : 'Penerimaan piutang ') . $sale['document_number'], $entries);
+            ($settlement ? 'Settlement QRIS ' : 'Penerimaan piutang ') . $sale['document_number'], $entries, $sale['business_unit_code']);
         query('INSERT INTO pos_bill_payments (sale_id, document_number, action_type, payment_date, account_code, gross,
             fee, net, payment_reference, journal_id, recorded_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
             array($id, $number, $kind, $date, $account, $bill['gross'], $totals['fee'], $totals['net'], $reference, $journalId, $userId));

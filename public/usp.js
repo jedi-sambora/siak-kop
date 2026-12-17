@@ -1,7 +1,8 @@
 function renderUsp(view) {
-    const ruleLabels = {DEPOSIT:'Setoran simpanan', DISBURSE:'Pencairan pinjaman', REPAYMENT:'Angsuran pinjaman', INTEREST:'Bunga simpanan'};
-    const headers = ['No. Bukti USP', 'Tanggal', 'Kode Anggota', 'Nama Anggota', 'Status Anggota', 'Jenis Transaksi',
-        'Metode Bayar', 'Nominal Pokok', 'Jasa/Bunga/Provisi', 'PPh 4(2)', 'Netto Kas/Bank', 'Kd COA Lawan', 'Nama COA Lawan', 'Keterangan'];
+    const ruleLabels = {DEPOSIT:'Setoran simpanan', DISBURSE:'Pencairan pinjaman', DISBURSE_ELECTRO:'Pencairan-Pinjaman Elektro',
+        REPAYMENT:'Angsuran pinjaman', INTEREST:'Bunga simpanan'};
+    const headers = ['Aksi', 'No. Bukti USP', 'Tanggal', 'Kode Anggota', 'Nama Anggota', 'Status Anggota', 'Jenis Transaksi',
+        'Metode Bayar', 'Nominal Pokok', 'Jasa/Bunga/Provisi', 'PPh 4(2)', 'Netto Kas/Bank', 'Kd COA Lawan', 'Nama COA Lawan', 'Keterangan', 'Unit Usaha'];
     const dateField = (name, label) => `
         <div class="iso-date-field">
             <label for="usp-${name}">${label}</label>
@@ -35,10 +36,10 @@ function renderUsp(view) {
                     <table><thead class="k-grid-header"><tr>${headers.map(label => '<th class="k-header" scope="col">' + label + '</th>').join('')}</tr></thead>
                         <tbody data-rows></tbody>
                         <tfoot><tr>
-                            <th scope="row" colspan="7">Total rentang tanggal</th>
+                            <th scope="row" colspan="8">Total rentang tanggal</th>
                             <td data-total-principal>—</td><td data-total-service>—</td>
                             <td data-total-tax>—</td><td data-total-net>—</td>
-                            <td colspan="3"></td>
+                            <td colspan="4"></td>
                         </tr></tfoot>
                     </table>
                 </div>
@@ -58,6 +59,7 @@ function renderUsp(view) {
                 <form>
                     <div class="coa-form">
                         ${dateField('transaction_date', 'Tanggal transaksi')}
+                        <label>Unit usaha<select name="unit" required></select></label>
                         <label>Anggota<select name="member_code" required></select></label>
                         <label>Jenis transaksi<select name="type_code" required></select></label>
                         <label>Metode bayar<select name="payment_method" required></select></label>
@@ -260,9 +262,10 @@ function renderUsp(view) {
         result.rows.forEach((record, index) => {
             const row = rows.insertRow();
             row.classList.toggle('k-alt', index % 2 === 1);
+            row.insertCell().append(journalPreviewButton('usp', record.document_number, [record.journal_id]));
             [record.document_number, record.transaction_date, record.member_code, record.member_name, record.member_status,
                 record.type_name, record.payment_method, money(record.principal), money(record.service_amount), money(record.withholding_tax),
-                money(record.net_cash), record.account_code, record.account_name, record.description]
+                money(record.net_cash), record.account_code, record.account_name, record.description, record.unit_name || '—']
                 .forEach(value => { row.insertCell().textContent = value; });
         });
         const first = (result.page - 1) * result.page_size + 1;
@@ -320,6 +323,7 @@ function renderUsp(view) {
 
     function updateEntry() {
         const rule = activeTypes().find(type => type.code === fields.type_code.value)?.posting_rule;
+        const electro = rule === 'DISBURSE_ELECTRO';
         const principal = select('[data-principal]');
         const service = select('[data-service]');
         principal.hidden = !rule || rule === 'INTEREST';
@@ -327,15 +331,24 @@ function renderUsp(view) {
         fields.principal.disabled = principal.hidden;
         fields.principal.required = !principal.hidden;
         fields.service_amount.disabled = service.hidden;
-        fields.service_amount.required = rule === 'INTEREST';
-        service.querySelector('span').textContent = {DISBURSE:'Provisi (Rp)', REPAYMENT:'Jasa bunga (Rp)', INTEREST:'Bunga bruto (Rp)'}[rule] || '';
-        const qris = [...fields.payment_method.options].find(option => option.value === 'QRIS');
-        qris.disabled = rule === 'DISBURSE' || rule === 'INTEREST';
-        if (qris.disabled && qris.selected) fields.payment_method.value = 'TUNAI';
+        fields.service_amount.required = rule === 'INTEREST' || electro;
+        service.querySelector('span').textContent = {DISBURSE:'Provisi (Rp)', DISBURSE_ELECTRO:'Pendapatan elektronik (Rp)',
+            REPAYMENT:'Jasa bunga (Rp)', INTEREST:'Bunga bruto (Rp)'}[rule] || '';
+        for (const option of fields.unit.options) {
+            option.disabled = electro && Boolean(option.value) && !metadata.electro_cash_units.includes(option.value);
+        }
+        if (fields.unit.selectedOptions[0]?.disabled) fields.unit.value = '';
+        for (const option of fields.payment_method.options) {
+            option.disabled = electro ? option.value !== 'TUNAI'
+                : option.value === 'QRIS' && (rule === 'DISBURSE' || rule === 'INTEREST');
+        }
+        if (fields.payment_method.selectedOptions[0]?.disabled) fields.payment_method.value = 'TUNAI';
     }
     function startEntry() {
         requestKey = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
         entryForm.reset();
+        fields.unit.replaceChildren(new Option('Pilih unit', ''), ...metadata.units.map(unit => new Option(unit.name, unit.code)));
+        fields.unit.value = 'UNIT USP';
         populate(fields.member_code, metadata.members, 'Pilih anggota');
         populate(fields.type_code, activeTypes(), 'Pilih jenis transaksi');
         fields.payment_method.replaceChildren(...metadata.payment_methods.map(method => new Option(method, method)));

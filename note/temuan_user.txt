@@ -1,3 +1,26 @@
 1. draft po jika edit  angka jd ribuan  --> oke
 2. terima barang tidak ada po (non po)
 3. hpp omi margin tiap barang beda selain itu sama (pos)
+
+16 des 2026
+1. Transaksi USP
+    Tambahan Pencairan-Pinjama Elektro
+    jurnal : D  piutang Elektro 
+             K Kas toko/usr
+             K Pendapatan Elektronik
+2. Settlement QRIS
+    daftar di tambahkan -->Tambahan Riwayat              
+    Pemindahan Dana --> Akun perantara di tambahkan (dropdown) 
+            - Ayat Silang
+            - Kas/Bank in Transit
+3. Tiap MOdul di kasih Preview jurnal spr di jurnal GL
+4. Modul Pembelian 
+   Catat Invoice 
+   ditambahan penampung selish bisa ke semua Akun
+5. Penjualan
+   - Harga jual pokok mengikuti master ->Penentuan harga ?????
+   - Ada validasi stock 
+   - ditamhakan  closing pertanggal ( bisa di pilih tgl nya)   
+       untuk mendapatkan saldo awal
+
+   

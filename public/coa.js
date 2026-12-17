@@ -1,6 +1,5 @@
 const renderMasterData = (() => {
     const categories = ['ASET', 'KEWAJIBAN', 'EKUITAS', 'PENDAPATAN', 'BEBAN'];
-    const units = ['PUSAT', 'UNIT TOKO', 'UNIT USP'];
     const labels = {
         code: 'Kode COA', name: 'Nama akun', category: 'Kategori', subcategory: 'Subkategori',
         default_unit: 'Unit default', normal_side: 'Saldo normal', debit: 'Saldo awal D', credit: 'Saldo awal K'
@@ -18,7 +17,7 @@ const renderMasterData = (() => {
         const control = node('select');
         control.name = name;
         if (placeholder) control.add(new Option(placeholder, ''));
-        values.forEach(value => control.add(new Option(value, value)));
+        values.forEach(value => control.add(typeof value === 'string' ? new Option(value, value) : new Option(value.name, value.code)));
         return control;
     }
 
@@ -44,7 +43,7 @@ const renderMasterData = (() => {
         error.setAttribute('role', 'alert');
         Object.entries(labels).forEach(([key, label]) => {
             const wrapper = node('label', label);
-            const choices = { category: categories, default_unit: units, normal_side: ['D', 'K'] }[key];
+            const choices = { category: categories, default_unit: dataset.units, normal_side: ['D', 'K'] }[key];
             const input = choices ? select(key, choices) : node('input');
             input.name = key;
             input.required = true;
@@ -139,7 +138,7 @@ const renderMasterData = (() => {
                 const category = select('category', categories, 'Semua kategori');
                 category.setAttribute('aria-label', 'Kategori');
                 category.value = categoryValue;
-                const unit = select('unit', units, 'Semua unit');
+                const unit = select('unit', data.units, 'Semua unit');
                 unit.setAttribute('aria-label', 'Unit');
                 unit.value = unitValue;
                 const add = node('button', 'Tambah akun', 'primary');
@@ -224,13 +223,14 @@ const renderMasterData = (() => {
             tab.addEventListener('click', () => {
                 Array.from(nav.children).forEach(button => button.setAttribute('aria-pressed', String(button === tab)));
                 panel.replaceChildren();
-                if (['COA', 'Supplier', 'Anggota', 'Customer', 'Barang'].includes(section)) {
+                if (['COA', 'Supplier', 'Anggota', 'Customer', 'Barang', 'Unit Usaha'].includes(section)) {
                     const view = node('div');
                     panel.append(view);
                     if (section === 'COA') renderCoa(view);
                     else if (section === 'Supplier') renderSuppliers(view);
                     else if (section === 'Anggota') renderMembers(view);
                     else if (section === 'Customer') renderCustomers(view);
+                    else if (section === 'Unit Usaha') renderBusinessUnits(view);
                     else renderItems(view);
                 } else {
                     panel.append(node('p', section + ' belum tersedia.', 'muted'));

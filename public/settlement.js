@@ -6,7 +6,7 @@ function renderSettlement(view) {
                     <select data-list>
                         <option value="PENDING">Antrean QRIS</option>
                         <option value="SETTLED">Riwayat pencairan QRIS</option>
-                        <option value="RAK">Riwayat Ayat Silang</option>
+                        <option value="RAK">Riwayat RAK</option>
                     </select>
                 </label>
                 <button class="primary" type="button" data-transfer disabled>Pemindahan dana</button>
@@ -56,7 +56,7 @@ function renderSettlement(view) {
     const next = root.querySelector('[data-next]');
     const formatter = new Intl.NumberFormat('id-ID', {maximumFractionDigits: 2});
     const money = value => value == null ? '–' : formatter.format(value);
-    const unit = row => row.source === 'POS' ? 'UNIT TOKO' : 'UNIT USP';
+    const unit = row => row.unit_name || row.unit_code;
     const accountOptions = list => list.map(account => [account.code, account.code + ' · ' + account.name]);
     let config;
     let page = 1;
@@ -119,21 +119,24 @@ function renderSettlement(view) {
         const current = select.value;
         const rak = current === 'RAK';
         const settled = current === 'SETTLED';
-        const labels = rak ? ['Bukti RAK', 'Tanggal', 'Unit Pengirim', 'Akun Keluar', 'Unit Penerima',
-            'Akun Masuk', 'Nominal (Rp)', 'Keterangan']
-            : ['Bukti Sumber', 'Tanggal Transaksi', 'Unit', 'Customer / Anggota', 'Bruto (Rp)'].concat(settled
-                ? ['Bukti Pencairan', 'Tanggal Cair', 'Bank Tujuan', 'MDR (Rp)', 'Netto (Rp)', 'Referensi']
-                : ['Aksi']);
+        const labels = rak ? ['Aksi', 'Bukti RAK', 'Tanggal', 'Unit Pengirim', 'Akun Keluar', 'Unit Penerima',
+            'Akun Masuk', 'Nominal (Rp)', 'Keterangan', 'Akun Perantara']
+            : ['Aksi', 'Bukti Sumber', 'Tanggal Transaksi', 'Unit', 'Customer / Anggota', 'Bruto (Rp)'].concat(settled
+                ? ['Bukti Pencairan', 'Tanggal Cair', 'Bank Tujuan', 'MDR (Rp)', 'Netto (Rp)', 'Referensi'] : []);
         head.replaceChildren();
         rows.replaceChildren();
         labels.forEach(label => cell(head, 'th', label));
         data.rows.forEach(item => {
             const row = rows.insertRow();
+            const actions = cell(row, 'td', '');
+            const documentNumber = settled ? item.settlement_number : item.document_number;
             if (rak) {
                 [item.document_number, item.transfer_date, item.from_unit, item.from_account + ' · ' + item.from_name,
                     item.to_unit, item.to_account + ' · ' + item.to_name].forEach(value => cell(row, 'td', value));
                 cell(row, 'td', money(item.amount), true);
                 cell(row, 'td', item.description);
+                cell(row, 'td', item.intermediary_code ? item.intermediary_code + ' · ' + item.intermediary_name : null);
+                actions.append(journalPreviewButton('settlement', documentNumber, [item.journal_id]));
                 return;
             }
             [item.document_number, item.source_date, unit(item), item.party].forEach(value => cell(row, 'td', value));
@@ -152,10 +155,11 @@ function renderSettlement(view) {
                 button.type = 'button';
                 button.textContent = 'Catat pencairan';
                 button.setAttribute('aria-label', 'Catat pencairan ' + item.document_number);
-                button.disabled = data.banks.length === 0;
+                button.disabled = !data.banks.length || !data.qris_intermediary_accounts.length;
                 button.addEventListener('click', () => openEntry(item));
-                cell(row, 'td', '').append(button);
+                actions.append(button);
             }
+            actions.append(journalPreviewButton('settlement', documentNumber, [item.journal_id]));
         });
         if (!data.rows.length) {
             cell(rows.insertRow(), 'td', 'Belum ada transaksi pada daftar ini.').colSpan = labels.length;
@@ -177,7 +181,7 @@ function renderSettlement(view) {
             paint(data);
             exportLink.href = 'settlement.php?' + new URLSearchParams({view: select.value, export: 'xlsx'});
             exportLink.hidden = false;
-            transfer.disabled = data.accounts.length < 2;
+            transfer.disabled = data.accounts.length < 2 || !data.transfer_intermediary_accounts.length;
             previous.disabled = page <= 1;
             next.disabled = !data.has_more;
             root.querySelector('[data-page]').textContent = 'Halaman ' + page;
@@ -291,20 +295,20 @@ function renderSettlement(view) {
         if (item) {
             actionFields = {action: 'settle_qris', source: item.source, id: item.id};
             field('Bank tujuan', 'account_code', {required: true}, accountOptions(config.banks));
+            const intermediary = config.qris_intermediary_accounts;
+            field('Akun perantara', 'intermediary_account', {required: true}, accountOptions(intermediary)).value = intermediary[0].code;
             amountField('Potongan MDR (Rp)', 'fee', true);
             field('Referensi bank', 'payment_reference', {maxLength: 80});
         } else {
             const key = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
             actionFields = {action: 'transfer', request_key: key};
-            const units = config.units.map(name => [name, name]);
+            const units = config.units.map(unit => [unit.code, unit.name]);
             field('Unit pengirim', 'from_unit', {required: true}, units);
             field('Akun keluar', 'from_account', {required: true}, accountOptions(config.accounts));
             field('Unit penerima', 'to_unit', {required: true}, units);
             field('Akun masuk', 'to_account', {required: true}, accountOptions(config.accounts));
-            const intermediary = config.intermediary_account;
-            field('Akun perantara', '', {
-                readOnly: true, value: [intermediary.code, intermediary.name].filter(Boolean).join(' · ')
-            });
+            const intermediary = config.transfer_intermediary_accounts;
+            field('Akun perantara', 'intermediary_account', {required: true}, accountOptions(intermediary)).value = intermediary[0].code;
             amountField('Nominal transfer (Rp)', 'amount', false);
             field('Keterangan', 'description', {maxLength: 200, required: true});
         }

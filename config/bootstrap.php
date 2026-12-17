@@ -178,7 +178,7 @@ function feature_allows($user, $code, $legacyRoles = null)
 function master_allows($user, $modules, $section)
 {
     return isset($modules['master'][4][$section])
-        && feature_allows($user, 'master.' . strtolower($section), $modules['master'][4][$section]);
+        && feature_allows($user, 'master.' . str_replace(' ', '_', strtolower($section)), $modules['master'][4][$section]);
 }
 
 function module_allows($user, $id, $modules)

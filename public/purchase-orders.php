@@ -5,6 +5,11 @@ require dirname(__DIR__) . '/config/coa.php';
 require dirname(__DIR__) . '/config/goods-receipts.php';
 require dirname(__DIR__) . '/config/supplier-invoices.php';
 require dirname(__DIR__) . '/config/supplier-payments.php';
+
+// Keep ADOdb preparation diagnostics out of JSON responses.
+$ADODB_OUTP = static function () {
+    error_log('SIAK-KOP Pembelian: ADOdb melaporkan kesalahan database.');
+};
 web_session();
 
 $method = $_SERVER['REQUEST_METHOD'];
@@ -53,7 +58,7 @@ try {
         $order = null;
         db_transaction(function () use ($id, &$order) {
             $order = query('SELECT CAST(p.id AS CHAR) AS id, p.document_number, p.document_date, p.supplier_code, p.supplier_name,
-                p.notes, p.status, p.revision, p.dpp, p.pkp_status, p.ppn_percent, s.payment_days
+                p.unit_code, p.notes, p.status, p.revision, p.dpp, p.pkp_status, p.ppn_percent, s.payment_days
                 FROM purchase_orders p JOIN suppliers s ON s.code = p.supplier_code WHERE p.id = ?', array($id))->fields;
             if (!$order) return;
             $order['lines'] = array();
@@ -90,7 +95,11 @@ try {
         FROM items i JOIN item_units u ON u.code = i.unit WHERE i.active = 1 ORDER BY i.sku') as $row) {
         $items[] = $row;
     }
-    json_reply(200, $result + array('suppliers' => $suppliers, 'items' => $items,
+    $directReceiptsReady = $result['can_receive'] && (int) query("SELECT COUNT(*) AS total FROM information_schema.TABLES
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN ('direct_goods_receipts', 'direct_goods_receipt_lines')")->fields['total'] === 2;
+    json_reply(200, $result + array('suppliers' => $suppliers, 'items' => $items, 'units' => business_unit_options(),
+        'can_receive_without_po' => $directReceiptsReady,
+        'invoice_accounts' => $result['can_invoice'] ? query('SELECT code, name FROM coa_accounts ORDER BY code')->GetArray() : array(),
         'payment_accounts' => $result['can_pay'] ? po_payment_accounts() : array(),
         'ppn_rate' => po_ppn_rate(), 'today' => date('Y-m-d')));
 } catch (InvalidArgumentException $error) {

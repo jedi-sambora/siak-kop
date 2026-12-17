@@ -2,13 +2,24 @@
 
 require_once __DIR__ . '/settlement.php';
 
-function journal_source_options()
+function journal_preview_sources()
+{
+    return array(
+        'pembelian' => array('BAPB', 'PO_INVOICE', 'PO_PAYMENT'),
+        'pos' => array('POS', 'POS_AR'),
+        'usp' => array('USP'),
+        'settlement' => array('POS_QRIS', 'USP_QRIS', 'RAK')
+    );
+}
+
+function journal_source_options($allowed = array())
 {
     $labels = array(
         'JU' => 'Jurnal Umum', 'ADJ' => 'Penyesuaian', 'BAPB' => 'Penerimaan Barang', 'PO_INVOICE' => 'Invoice Pembelian',
         'PO_PAYMENT' => 'Pelunasan Supplier', 'POS' => 'Penjualan POS', 'POS_AR' => 'Penerimaan Piutang POS',
         'POS_QRIS' => 'Pencairan QRIS POS', 'USP' => 'Simpan Pinjam', 'USP_QRIS' => 'Pencairan QRIS USP', 'RAK' => 'Ayat Silang'
     );
+    if ($allowed) return array_intersect_key($labels, array_flip($allowed));
     foreach (query('SELECT DISTINCT source_type FROM journal_entries ORDER BY source_type') as $row) {
         $code = $row['source_type'];
         if (!isset($labels[$code])) $labels[$code] = $code;
@@ -55,6 +66,11 @@ function journal_offset($page)
     return ((int) $page - 1) * 50;
 }
 
+function journal_source_scope($sources)
+{
+    return $sources ? ' AND p.source_type IN (' . implode(', ', array_fill(0, count($sources), '?')) . ')' : '';
+}
+
 function journal_row_scope($filters)
 {
     $sql = ' FROM journal_postings p WHERE p.journal_date BETWEEN ? AND ?';
@@ -64,7 +80,9 @@ function journal_row_scope($filters)
         $sql .= ' AND p.' . $column . ' = ?';
         $parameters[] = $filters[$key];
     }
-    return array($sql, $parameters);
+    $sources = $filters['allowed_sources'] ?? array();
+    $ids = $filters['journal_ids'] ?? array();
+    return array($sql . journal_source_scope($sources) . journal_id_scope($ids), array_merge($parameters, $sources, $ids));
 }
 
 function journal_rows($filters, $offset = null, $opening = null)
@@ -125,17 +143,31 @@ function journal_history($filters, $page)
         }
         $more = count($rows) > 50;
         if ($more) array_pop($rows);
-        $result = array('rows' => $rows, 'has_more' => $more, 'summary' => $summary, 'totals' => $totals, 'filters' => $filters);
+        $publicFilters = $filters;
+        unset($publicFilters['allowed_sources']);
+        $result = array('rows' => $rows, 'has_more' => $more, 'summary' => $summary, 'totals' => $totals, 'filters' => $publicFilters);
     });
     return $result;
 }
 
-function journal_detail($id)
+function journal_detail($id, $sources = array())
 {
     if (!is_string($id) || !preg_match('/\A[1-9][0-9]{0,19}\z/', $id)) {
         throw new InvalidArgumentException('Nomor internal jurnal tidak valid.');
     }
-    return query('SELECT * FROM journal_postings WHERE journal_id = ? ORDER BY line_number', array($id))->GetArray();
+    return journal_details(array($id), $sources);
+}
+
+function journal_id_scope($ids)
+{
+    return $ids ? ' AND p.journal_id IN (' . implode(', ', array_fill(0, count($ids), '?')) . ')' : '';
+}
+
+function journal_details($ids, $sources)
+{
+    return query('SELECT p.*, CAST(p.journal_id AS CHAR) AS preview_id FROM journal_postings p WHERE 1 = 1'
+        . journal_source_scope($sources) . journal_id_scope($ids) . ' ORDER BY p.journal_date, p.journal_id, p.line_number',
+        array_merge($sources, $ids))->GetArray();
 }
 
 function journal_amount($line, $name)

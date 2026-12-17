@@ -71,6 +71,7 @@ try {
     $members = query('SELECT code, name FROM members ORDER BY code');
     json_reply(200, $history + array('today' => $today, 'book_year' => coa_book_year(), 'can_manage' => $canManage,
         'types' => $types, 'members' => iterator_to_array($members, false), 'payment_methods' => array_keys(usp_payment_methods()),
+        'units' => business_unit_options(), 'electro_cash_units' => array_keys(usp_electro_cash_accounts()),
         'deposit_accounts' => $canManage ? iterator_to_array(usp_deposit_accounts(), false) : array()));
 } catch (InvalidArgumentException $error) {
     json_reply(422, array('error' => $error->getMessage()));

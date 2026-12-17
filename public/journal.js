@@ -1,3 +1,98 @@
+const journalNumberFormat = new Intl.NumberFormat('id-ID');
+
+function journalCents(decimal) {
+    const text = String(decimal);
+    const [whole, fraction = ''] = text.replace(/^-/, '').split('.');
+    const value = BigInt(whole + fraction.padEnd(2, '0'));
+    return text.startsWith('-') ? -value : value;
+}
+
+function journalRupiah(value) {
+    const absolute = value < 0n ? -value : value;
+    const fraction = absolute % 100n;
+    return journalNumberFormat.format(absolute / 100n) + (fraction ? ',' + String(fraction).padStart(2, '0') : '');
+}
+
+function journalDetailSection(lines, showDocument) {
+    const section = document.createElement('section');
+    section.innerHTML = `
+        <h3${showDocument ? '' : ' hidden'}></h3><p data-description></p>
+        <div class="coa-scroll" tabindex="0" role="region" aria-label="Rincian jurnal">
+            <table class="coa-table"><thead><tr><th scope="col">Unit</th><th scope="col">Akun</th>
+                <th scope="col">Debit (Rp)</th><th scope="col">Kredit (Rp)</th></tr></thead><tbody></tbody></table>
+        </div>
+        <p class="coa-feedback" data-totals></p>`;
+    const journal = lines[0];
+    section.querySelector('h3').textContent = journal.source_number;
+    section.querySelector('[data-description]').textContent = journal.journal_date + ' · ' + journal.description;
+    const body = section.querySelector('tbody');
+    let debit = 0n;
+    let credit = 0n;
+    for (const line of lines) {
+        const row = body.insertRow();
+        const lineDebit = journalCents(line.debit);
+        const lineCredit = journalCents(line.credit);
+        row.insertCell().textContent = line.unit_code || 'Belum ditentukan';
+        row.insertCell().textContent = line.account_code + ' · ' + line.account_name;
+        for (const amount of [lineDebit, lineCredit]) {
+            const cell = row.insertCell();
+            cell.className = 'coa-number';
+            cell.textContent = journalRupiah(amount);
+        }
+        debit += lineDebit;
+        credit += lineCredit;
+    }
+    section.querySelector('[data-totals]').textContent = 'Total debit Rp ' + journalRupiah(debit) + ' · Total kredit Rp ' + journalRupiah(credit);
+    return section;
+}
+
+function journalPreviewButton(module, documentNumber, journalIds) {
+    const ids = journalIds.filter(Boolean).join(',');
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'secondary journal-preview-button';
+    button.textContent = 'Preview Jurnal';
+    button.setAttribute('aria-label', 'Preview Jurnal ' + documentNumber);
+    button.setAttribute('aria-haspopup', 'dialog');
+    button.setAttribute('aria-controls', 'journal-preview');
+    button.disabled = !ids;
+    if (!ids) button.title = 'Jurnal belum dibukukan';
+    button.addEventListener('click', async () => {
+        const dialog = document.querySelector('#journal-preview');
+        const content = dialog.querySelector('#journal-preview-content');
+        const status = dialog.querySelector('[data-preview-status]');
+        const exportLink = dialog.querySelector('[data-preview-export]');
+        const parameters = new URLSearchParams({module, ids});
+        const result = document.createElement('div');
+        content.replaceChildren(result);
+        dialog.querySelector('h2').textContent = 'Preview Jurnal · ' + documentNumber;
+        status.textContent = 'Memuat jurnal…';
+        exportLink.hidden = true;
+        dialog.showModal();
+        try {
+            const response = await fetch('journal.php?' + parameters, {cache: 'no-store'});
+            if (!dialog.open || !result.isConnected) return;
+            if (response.status === 401) location.replace('login.php');
+            const data = await response.json();
+            if (!dialog.open || !result.isConnected) return;
+            if (!response.ok) throw new Error(data.error);
+            const groups = new Map();
+            for (const line of data.rows) {
+                if (!groups.has(line.preview_id)) groups.set(line.preview_id, []);
+                groups.get(line.preview_id).push(line);
+            }
+            result.append(...Array.from(groups.values(), lines => journalDetailSection(lines, true)));
+            status.textContent = '';
+            parameters.set('export', 'xlsx');
+            exportLink.href = 'journal.php?' + parameters;
+            exportLink.hidden = false;
+        } catch (error) {
+            if (dialog.open && result.isConnected) status.textContent = error.message;
+        }
+    });
+    return button;
+}
+
 function renderJournal(view) {
     view.innerHTML = `
         <section class="module-panel" data-journal-module>
@@ -68,12 +163,7 @@ function renderJournal(view) {
             </dialog>
             <dialog class="coa-dialog po-dialog" data-detail aria-labelledby="journal-detail-title">
                 <h2 id="journal-detail-title"></h2>
-                <p data-description></p>
-                <div class="coa-scroll" tabindex="0" role="region" aria-label="Rincian jurnal">
-                    <table class="coa-table"><thead><tr><th scope="col">Unit</th><th scope="col">Akun</th>
-                        <th scope="col">Debit (Rp)</th><th scope="col">Kredit (Rp)</th></tr></thead><tbody></tbody></table>
-                </div>
-                <p class="coa-feedback" data-totals></p>
+                <div data-detail-lines></div>
                 <form method="dialog" class="coa-actions"><button class="secondary">Tutup</button></form>
             </dialog>
         </section>`;
@@ -102,7 +192,8 @@ function renderJournal(view) {
     const addLine = editorForm.querySelector('[data-add-line]');
     const errorMessage = editorForm.querySelector('[role=alert]');
     const detail = find('[data-detail]');
-    const formatter = new Intl.NumberFormat('id-ID');
+    const cents = journalCents;
+    const rupiah = journalRupiah;
     let metadata;
     let mode = 'journal';
     let page = 1;
@@ -111,25 +202,17 @@ function renderJournal(view) {
     let activeFilters;
     let requestKey;
 
-    function cents(decimal) {
-        const [whole, fraction = ''] = String(decimal).replace(/^-/, '').split('.');
-        const value = BigInt(whole + fraction.padEnd(2, '0'));
-        return String(decimal).startsWith('-') ? -value : value;
-    }
-
-    function rupiah(value) {
-        const absolute = value < 0n ? -value : value;
-        const fraction = absolute % 100n;
-        return formatter.format(absolute / 100n) + (fraction ? ',' + String(fraction).padStart(2, '0') : '');
-    }
-
     function balance(value) {
         const amount = cents(value);
         return rupiah(amount) + (amount === 0n ? '' : amount < 0n ? ' K' : ' D');
     }
 
+    function journalUrl(parameters) {
+        return 'journal.php?' + new URLSearchParams(parameters);
+    }
+
     async function api(parameters, body) {
-        const response = await fetch('journal.php?' + new URLSearchParams(parameters),
+        const response = await fetch(journalUrl(parameters),
             body ? {method: 'POST', body} : {cache: 'no-store'});
         if (response.status === 401) location.replace('login.php');
         const data = await response.json();
@@ -221,7 +304,7 @@ function renderJournal(view) {
             const data = await api({...activeFilters, page});
             if (token !== pending || !root.isConnected) return;
             paint(data);
-            exportLink.href = 'journal.php?' + new URLSearchParams({...data.filters, export: 'xlsx'});
+            exportLink.href = journalUrl({...data.filters, export: 'xlsx'});
             exportLink.hidden = false;
             status.textContent = message;
         } catch (error) {
@@ -250,23 +333,8 @@ function renderJournal(view) {
         try {
             const data = await api({id});
             if (token !== detailRequest || !root.isConnected) return;
-            const journal = data.rows[0];
-            detail.querySelector('h2').textContent = journal.source_number;
-            detail.querySelector('[data-description]').textContent = journal.journal_date + ' · ' + journal.description;
-            const body = detail.querySelector('tbody');
-            body.replaceChildren();
-            let debit = 0n;
-            let credit = 0n;
-            for (const line of data.rows) {
-                const row = body.insertRow();
-                cell(row, line.unit_code || 'Belum ditentukan');
-                cell(row, line.account_code + ' · ' + line.account_name);
-                cell(row, rupiah(cents(line.debit)), true);
-                cell(row, rupiah(cents(line.credit)), true);
-                debit += cents(line.debit);
-                credit += cents(line.credit);
-            }
-            detail.querySelector('[data-totals]').textContent = 'Total debit Rp ' + rupiah(debit) + ' · Total kredit Rp ' + rupiah(credit);
+            detail.querySelector('h2').textContent = data.rows[0].source_number;
+            detail.querySelector('[data-detail-lines]').replaceChildren(journalDetailSection(data.rows, false));
             detail.showModal();
         } catch (error) {
             if (token === detailRequest) status.textContent = error.message;
@@ -395,7 +463,7 @@ function renderJournal(view) {
         try {
             metadata = await api({metadata: 1});
             if (!root.isConnected) return;
-            const units = metadata.units.map(unit => [unit, unit]);
+            const units = metadata.units.map(unit => [unit.code, unit.name]);
             options(filters.elements.unit, units, 'Semua unit');
             options(filters.elements.source, Object.entries(metadata.sources), 'Semua tipe');
             options(filters.elements.account, metadata.accounts.map(account => [account.code, account.code + ' · ' + account.name]), 'Semua akun');
