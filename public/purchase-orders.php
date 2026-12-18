@@ -2,7 +2,7 @@
 require dirname(__DIR__) . '/config/bootstrap.php';
 require dirname(__DIR__) . '/config/purchase-orders.php';
 require dirname(__DIR__) . '/config/coa.php';
-require dirname(__DIR__) . '/config/goods-receipts.php';
+require dirname(__DIR__) . '/config/purchase-returns.php';
 require dirname(__DIR__) . '/config/supplier-invoices.php';
 require dirname(__DIR__) . '/config/supplier-payments.php';
 
@@ -36,6 +36,10 @@ try {
             $number = po_receive($_POST, $user);
             json_reply(201, array('message' => 'BAPB ' . $number . ' tersimpan. Stok dan jurnal penerimaan tercatat.'));
         }
+        if ($action === 'return') {
+            $number = po_post_return($_POST, $user);
+            json_reply(201, array('message' => 'Retur ' . $number . ' tersimpan dan stok diperbarui.'));
+        }
         if ($action === 'invoice') {
             $number = po_post_invoice($_POST, $user);
             json_reply(201, array('message' => 'Invoice ' . $number . ' tersimpan dan jurnal tercatat.'));
@@ -61,20 +65,10 @@ try {
                 p.unit_code, p.notes, p.status, p.revision, p.dpp, p.pkp_status, p.ppn_percent, s.payment_days
                 FROM purchase_orders p JOIN suppliers s ON s.code = p.supplier_code WHERE p.id = ?', array($id))->fields;
             if (!$order) return;
-            $order['lines'] = array();
-            foreach (query("SELECT l.sku, l.item_name, l.unit_code, l.quantity, l.unit_price,
-                COALESCE(m.quantity, 0.000) AS received_quantity, COALESCE(m.dpp, 0.00) AS received_dpp,
-                COALESCE(-rt.quantity, 0.000) AS returned_quantity
-                FROM purchase_order_lines l LEFT JOIN goods_receipts r ON r.order_id = l.order_id
-                LEFT JOIN inventory_movements m ON m.source_type = 'BAPB' AND m.source_number = r.document_number
-                    AND m.source_line = l.line_number
-                LEFT JOIN supplier_invoices i ON i.order_id = l.order_id
-                LEFT JOIN inventory_movements rt ON rt.source_type = 'PO_RETURN' AND rt.source_number = i.document_number
-                    AND rt.source_line = l.line_number
-                WHERE l.order_id = ? ORDER BY l.line_number", array($id)) as $row) {
-                $order['lines'][] = $row;
-            }
+            $order['lines'] = po_return_lines($id);
             $order['receipt'] = $order['status'] === 'DRAFT_PO' || $order['status'] === 'CANCELLED' ? null : po_receipt($id);
+            $order['return_summary'] = $order['receipt'] ? po_return_summary($id) : null;
+            $order['return_history'] = $order['receipt'] ? po_return_history($id) : array();
             $order['invoice'] = in_array($order['status'], array('INVOICED', 'PAID'), true) ? po_invoice($id) : null;
             $order['payment'] = $order['status'] === 'PAID' ? po_payment($id) : null;
         });
@@ -84,6 +78,7 @@ try {
     $result = po_list($_GET);
     $result['can_cancel'] = po_can_cancel($user);
     $result['can_receive'] = po_can_receive($user);
+    $result['can_return'] = $result['can_receive'] && po_returns_ready();
     $result['can_invoice'] = po_can_invoice($user);
     $result['can_pay'] = po_can_pay($user);
     if (($_GET['list_only'] ?? '') === '1') json_reply(200, $result);

@@ -46,8 +46,10 @@ function journalDetailSection(lines, showDocument) {
     return section;
 }
 
-function journalPreviewButton(module, documentNumber, journalIds) {
-    const ids = journalIds.filter(Boolean).join(',');
+function journalPreviewButton(module, documentNumber, selection) {
+    const parameters = Array.isArray(selection)
+        ? {ids: selection.filter(Boolean).join(',')}
+        : selection;
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'secondary journal-preview-button';
@@ -55,14 +57,14 @@ function journalPreviewButton(module, documentNumber, journalIds) {
     button.setAttribute('aria-label', 'Preview Jurnal ' + documentNumber);
     button.setAttribute('aria-haspopup', 'dialog');
     button.setAttribute('aria-controls', 'journal-preview');
-    button.disabled = !ids;
-    if (!ids) button.title = 'Jurnal belum dibukukan';
+    button.disabled = !parameters.ids && !parameters.order_id;
+    if (button.disabled) button.title = 'Jurnal belum dibukukan';
     button.addEventListener('click', async () => {
         const dialog = document.querySelector('#journal-preview');
         const content = dialog.querySelector('#journal-preview-content');
         const status = dialog.querySelector('[data-preview-status]');
         const exportLink = dialog.querySelector('[data-preview-export]');
-        const parameters = new URLSearchParams({module, ids});
+        const query = new URLSearchParams({module, ...parameters});
         const result = document.createElement('div');
         content.replaceChildren(result);
         dialog.querySelector('h2').textContent = 'Preview Jurnal · ' + documentNumber;
@@ -70,7 +72,7 @@ function journalPreviewButton(module, documentNumber, journalIds) {
         exportLink.hidden = true;
         dialog.showModal();
         try {
-            const response = await fetch('journal.php?' + parameters, {cache: 'no-store'});
+            const response = await fetch('journal.php?' + query, {cache: 'no-store'});
             if (!dialog.open || !result.isConnected) return;
             if (response.status === 401) location.replace('login.php');
             const data = await response.json();
@@ -83,8 +85,8 @@ function journalPreviewButton(module, documentNumber, journalIds) {
             }
             result.append(...Array.from(groups.values(), lines => journalDetailSection(lines, true)));
             status.textContent = '';
-            parameters.set('export', 'xlsx');
-            exportLink.href = 'journal.php?' + parameters;
+            query.set('export', 'xlsx');
+            exportLink.href = 'journal.php?' + query;
             exportLink.hidden = false;
         } catch (error) {
             if (dialog.open && result.isConnected) status.textContent = error.message;

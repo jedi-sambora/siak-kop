@@ -226,6 +226,15 @@ Tahap 4 | Transaksi Toko
    Setelah migrasi Unit Usaha 025, terapkan pengecekan stok penjualan:
 
      mysql -u root -p db_siak < database/030_inventory_stock_periods.sql
+     mysql -u root -p db_siak < database/031_purchase_returns.sql
+
+   Pada Pembelian Toko, Accounting atau Gudang Toko memilih Aksi →
+   Retur barang setelah BAPB tersimpan dan sebelum invoice dicatat.
+   Isi tanggal, alasan, dan jumlah barang yang dikembalikan. Retur
+   mengurangi stok serta mencatat debit GR/IR 210040 dan kredit
+   Persediaan 110017 sesuai DPP retur. Riwayat dan jurnal tersedia dari
+   aksi retur pada PO. DPP retur otomatis diperhitungkan saat Catat
+   invoice, termasuk untuk perhitungan PPN.
 
    Buka Transaksi Toko → Saldo & Closing Stok sebagai Accounting. Untuk
    setiap unit usaha yang menjual barang, masukkan hasil opname pada awal

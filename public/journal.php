@@ -51,20 +51,30 @@ try {
     $year = coa_book_year();
     $today = date('Y-m-d');
     $selectedFilters = null;
-    if (isset($_GET['ids'])) {
-        $ids = journal_text($_GET, 'ids');
-        if (!$allowedSources || !preg_match('/\A[1-9][0-9]{0,19}(?:,[1-9][0-9]{0,19}){0,2}\z/', $ids)) {
-            throw new InvalidArgumentException('Pilih bukti jurnal yang valid untuk preview.');
+    $byOrder = isset($_GET['order_id']);
+    if ($byOrder || isset($_GET['ids'])) {
+        if ($byOrder) {
+            $id = journal_text($_GET, 'order_id');
+            if ($preview !== 'pembelian' || isset($_GET['ids']) || !preg_match('/\A[1-9][0-9]{0,18}\z/', $id)) {
+                throw new InvalidArgumentException('Pilih PO yang valid untuk preview jurnal pembelian.');
+            }
+            $ids = po_journal_ids($id);
+        } else {
+            $selection = journal_text($_GET, 'ids');
+            if (!$allowedSources || !preg_match('/\A[1-9][0-9]{0,19}(?:,[1-9][0-9]{0,19}){0,2}\z/', $selection)) {
+                throw new InvalidArgumentException('Pilih bukti jurnal yang valid untuk preview.');
+            }
+            $ids = array_unique(explode(',', $selection));
         }
-        $ids = array_unique(explode(',', $ids));
-        $rows = journal_details($ids, $allowedSources);
-        if (count(array_unique(array_column($rows, 'preview_id'))) !== count($ids)) {
+        $rows = $ids ? journal_details($ids, $allowedSources) : array();
+        $postedIds = array_unique(array_column($rows, 'preview_id'));
+        if (!$rows || (!$byOrder && count($postedIds) !== count($ids))) {
             json_reply(404, array('error' => 'Jurnal transaksi tidak ditemukan.'));
         }
         if (($_GET['export'] ?? '') !== 'xlsx') json_reply(200, array('rows' => $rows));
         $selectedFilters = journal_filters(array('date_from' => $rows[0]['journal_date'],
             'date_to' => $rows[count($rows) - 1]['journal_date']), $year, $today);
-        $selectedFilters['journal_ids'] = $ids;
+        $selectedFilters['journal_ids'] = $postedIds;
     }
     if (($_GET['metadata'] ?? '') === '1') {
         json_reply(200, array(

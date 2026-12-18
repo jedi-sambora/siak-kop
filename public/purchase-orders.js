@@ -104,6 +104,27 @@ function renderPurchaseOrders(view) {
                 </div>
             </form>
         </dialog>
+        <dialog class="coa-dialog po-dialog" data-return aria-labelledby="po-return-title">
+            <h2 id="po-return-title">Retur barang</h2>
+            <p class="muted" data-return-order></p>
+            <form>
+                <div class="coa-form">
+                    ${dateField('return_date', 'Tanggal retur', true)}
+                    <label>Alasan retur<input name="notes" maxlength="200" required></label>
+                </div>
+                <div class="coa-scroll" tabindex="0" role="region" aria-label="Barang diretur">
+                    <table class="coa-table po-receipt-lines"><thead><tr><th scope="col">Barang</th><th scope="col">Satuan</th>
+                        <th scope="col">Qty Terima</th><th scope="col">Sudah Retur</th>
+                        <th scope="col">Sisa Qty Terima</th><th scope="col">Qty Retur</th>
+                    </tr></thead><tbody data-return-lines></tbody></table>
+                </div>
+                <p>DPP retur <strong data-return-total></strong></p>
+                <p role="alert"></p>
+                <div class="coa-actions"><button type="submit" class="primary">Simpan retur</button></div>
+            </form>
+            <section data-return-history></section>
+            <div class="coa-actions"><button type="button" class="secondary" data-close-return>Tutup</button></div>
+        </dialog>
         <dialog class="coa-dialog po-dialog" data-invoice aria-labelledby="po-invoice-title">
             <h2 id="po-invoice-title"></h2>
             <p class="muted" data-invoice-order></p>
@@ -117,7 +138,8 @@ function renderPurchaseOrders(view) {
                 <p class="muted" data-due-date></p>
                 <div class="coa-scroll" tabindex="0" role="region" aria-label="Rincian pencocokan invoice">
                     <table class="coa-table po-receipt-lines"><thead><tr><th scope="col">Barang</th><th scope="col">Satuan</th>
-                        <th scope="col">Qty PO</th><th scope="col">Qty Terima</th><th scope="col">Qty Retur</th>
+                        <th scope="col">Qty PO</th><th scope="col">Qty Terima</th><th scope="col">Sudah Retur</th>
+                        <th scope="col" data-invoice-return-heading>Retur tambahan</th>
                     </tr></thead><tbody data-invoice-lines></tbody></table>
                 </div>
                 <div class="coa-totals">
@@ -218,6 +240,11 @@ function renderPurchaseOrders(view) {
     const receiptSubmit = receiptForm.querySelector('[type="submit"]');
     const receiptClose = receiptForm.querySelector('[data-close-receipt]');
     const receiptError = receiptForm.querySelector('[role="alert"]');
+    const returnDialog = select('[data-return]');
+    const returnForm = returnDialog.querySelector('form');
+    const returnSubmit = returnForm.querySelector('[type="submit"]');
+    const returnClose = select('[data-close-return]');
+    const returnError = returnForm.querySelector('[role="alert"]');
     const invoiceDialog = select('[data-invoice]');
     const invoiceForm = invoiceDialog.querySelector('form');
     const invoiceSubmit = invoiceForm.querySelector('[type="submit"]');
@@ -265,6 +292,7 @@ function renderPurchaseOrders(view) {
     let requestedPage = 1;
     let requestedCurrentMonth = false;
     let receiving;
+    let returning;
     let invoicing;
     let paying;
 
@@ -308,10 +336,10 @@ function renderPurchaseOrders(view) {
         return decimal.split('.')[0].length <= maxDigits ? decimal : '';
     }
 
-    function quantityDecimal(value) {
+    function quantityDecimal(value, allowZero = false) {
         if (!/^(?:\d+|\d{1,3}(?:\.\d{3})+)(?:,\d{0,3})?$/.test(value)) return '';
         const decimal = value.replace(/\./g, '').replace(/,$/, '').replace(',', '.');
-        return decimal.split('.')[0].length <= 6 && scaled(decimal, 3) > 0n ? decimal : '';
+        return decimal.split('.')[0].length <= 6 && (allowZero || scaled(decimal, 3) > 0n) ? decimal : '';
     }
 
     function groupDecimal(value) {
@@ -422,23 +450,28 @@ function renderPurchaseOrders(view) {
         return groupDecimal(whole + ',' + fraction.replace(/0+$/, '').padEnd(2, '0'));
     }
 
-    function quantityInput(value) {
+    function quantityInput(value, { key = 'quantity', label = 'Jumlah', allowZero = false, max = '999999.999' } = {}) {
         const input = document.createElement('input');
         input.type = 'text';
         input.inputMode = 'decimal';
-        input.dataset.quantity = '';
-        input.setAttribute('aria-label', 'Jumlah');
+        input.dataset[key] = '';
+        input.setAttribute('aria-label', label);
         input.required = true;
         input.value = formatQuantity(value);
         input.addEventListener('input', event => {
             const paste = event.inputType === 'insertFromPaste' || event.inputType === 'insertFromDrop';
             const localized = paste ? input.value.trim() : input.value;
-            if (!paste || quantityDecimal(localized)) formatDecimalEntry(input, localized, 6, 3);
-            input.setCustomValidity(!input.value || quantityDecimal(input.value) ? '' :
-                'Masukkan jumlah antara 0,001 dan 999.999,999. Gunakan koma untuk desimal.');
+            if (!paste || quantityDecimal(localized, allowZero)) formatDecimalEntry(input, localized, 6, 3);
+            const decimal = quantityDecimal(input.value, allowZero);
+            let message = '';
+            if (input.value && (!decimal || scaled(decimal, 3) > scaled(max, 3))) {
+                const min = allowZero ? '0' : '0,001';
+                message = 'Masukkan jumlah antara ' + min + ' dan ' + formatQuantity(max) + '. Gunakan koma untuk desimal.';
+            }
+            input.setCustomValidity(message);
         });
         input.addEventListener('blur', () => {
-            const decimal = quantityDecimal(input.value);
+            const decimal = quantityDecimal(input.value, allowZero);
             if (decimal) input.value = formatQuantity(decimal);
         });
         return input;
@@ -558,7 +591,7 @@ function renderPurchaseOrders(view) {
     }
 
     function renderPostedJournal(journal, record) {
-        journal.hidden = !record;
+        journal.hidden = !record?.journal.length;
         const entries = journal.querySelector('tbody');
         entries.replaceChildren();
         if (record) record.journal.forEach(entry => {
@@ -578,12 +611,81 @@ function renderPurchaseOrders(view) {
         select('[data-receipt-total]').textContent = 'DPP penerimaan ' + currency(total);
     }
 
+    function returnQuantityInput(item) {
+        const input = quantityInput('0', {
+            key: 'returnQty', label: 'Qty Retur untuk ' + item.sku, allowZero: true, max: item.returnable_quantity
+        });
+        input.dataset.sku = item.sku;
+        input.dataset.unitPrice = item.unit_price;
+        input.dataset.priorQuantity = item.prior_return_quantity;
+        input.dataset.priorDpp = item.prior_return_dpp;
+        return input;
+    }
+
+    function returnQuantities(form) {
+        return Object.fromEntries(Array.from(form.querySelectorAll('[data-return-qty]'), input =>
+            [input.dataset.sku, quantityDecimal(input.value, true)]));
+    }
+
+    function additionalReturnDpp(form) {
+        return Array.from(form.querySelectorAll('[data-return-qty]')).reduce((total, input) => {
+            const quantity = scaled(quantityDecimal(input.value, true), 3) + scaled(input.dataset.priorQuantity, 3);
+            const cumulative = (quantity * scaled(input.dataset.unitPrice, 2) + 500n) / 1000n;
+            return total + cumulative - scaled(input.dataset.priorDpp, 2);
+        }, 0n);
+    }
+
+    function openReturn(order) {
+        if (!order.receipt) {
+            feedback.textContent = 'Data penerimaan berubah. Muat ulang daftar PO.';
+            return;
+        }
+        returning = order;
+        const canReturn = order.status === 'RECEIVED_GR' && data.can_return &&
+            order.lines.some(line => scaled(line.returnable_quantity, 3) > 0n);
+        const hasHistory = order.return_history.length > 0;
+        select('#po-return-title').textContent = canReturn ? 'Retur barang' : 'Riwayat retur barang';
+        select('[data-return-order]').textContent = order.document_number + ' · ' + order.receipt.document_number + ' · ' + order.supplier_name;
+        returnError.textContent = '';
+        returnForm.elements.return_date.value = data.today;
+        returnForm.elements.notes.value = '';
+        returnForm.hidden = !canReturn;
+        const body = select('[data-return-lines]');
+        body.replaceChildren();
+        if (canReturn) order.lines.forEach(item => {
+            const row = body.insertRow();
+            [item.sku + ' — ' + item.item_name, item.unit_code, item.received_quantity, item.prior_return_quantity, item.returnable_quantity]
+                .forEach(value => { row.insertCell().textContent = value; });
+            row.insertCell().append(returnQuantityInput(item));
+        });
+        select('[data-return-total]').textContent = currency(0n);
+        const history = select('[data-return-history]');
+        history.replaceChildren();
+        const title = document.createElement('h3');
+        title.textContent = hasHistory ? 'Riwayat retur' : 'Belum ada retur dari BAPB ini.';
+        history.append(title);
+        let number;
+        let details;
+        for (const line of order.return_history) {
+            if (number !== line.document_number) {
+                number = line.document_number;
+                const summary = document.createElement('p');
+                summary.textContent = [number, line.return_date, line.notes, 'DPP ' + currency(scaled(line.dpp, 2))].join(' · ');
+                details = document.createElement('ul');
+                history.append(summary, details);
+                if (line.journal_id) history.append(journalPreviewButton('pembelian', number, [line.journal_id]));
+            }
+            const item = document.createElement('li');
+            item.textContent = line.sku + ' — ' + line.item_name + ' · ' + formatQuantity(line.quantity) + ' ' + line.unit_code +
+                ' · ' + currency(scaled(line.line_dpp, 2));
+            details.append(item);
+        }
+        returnDialog.showModal();
+    }
+
     function invoiceTotals() {
         const original = scaled(invoicing.receipt.dpp, 2);
-        let returned = 0n;
-        invoiceForm.querySelectorAll('[data-return-qty]').forEach(input => {
-            returned += (scaled(input.value, 3) * scaled(input.dataset.unitPrice, 2) + 500n) / 1000n;
-        });
+        const returned = scaled(invoicing.return_summary.dpp, 2) + additionalReturnDpp(invoiceForm);
         const net = original > returned ? original - returned : 0n;
         const rate = invoicing.pkp_status === 'PKP' ? scaled(invoicing.ppn_percent, 6) : 0n;
         const tax = (net * rate + 50000000n) / 100000000n;
@@ -690,19 +792,16 @@ function renderPurchaseOrders(view) {
         invoiceFields.tax_invoice_number.required = order.pkp_status === 'PKP';
         const body = select('[data-invoice-lines]');
         body.replaceChildren();
+        select('[data-invoice-return-heading]').textContent = saved ? 'Total Qty Retur' : 'Retur tambahan';
         order.lines.forEach(item => {
             const row = body.insertRow();
-            [item.sku + ' — ' + item.item_name, item.unit_code, item.quantity, item.received_quantity]
+            [item.sku + ' — ' + item.item_name, item.unit_code, item.quantity, item.received_quantity, item.prior_return_quantity]
                 .forEach(value => { row.insertCell().textContent = value; });
             const cell = row.insertCell();
             if (saved) {
                 cell.textContent = item.returned_quantity;
             } else {
-                const input = numberInput('Qty Retur untuk ' + item.sku, 'returnQty', '0.001', item.received_quantity, '0');
-                input.min = '0';
-                input.dataset.sku = item.sku;
-                input.dataset.unitPrice = item.unit_price;
-                cell.append(input);
+                cell.append(returnQuantityInput(item));
             }
         });
         for (const control of invoiceForm.querySelectorAll('input, .iso-date-control button')) control.disabled = Boolean(saved);
@@ -785,6 +884,11 @@ function renderPurchaseOrders(view) {
         if (['RECEIVED_GR', 'INVOICED', 'PAID'].includes(order.status)) {
             actions.append(orderAction(order, 'Lihat BAPB', openReceipt));
         }
+        if (order.status === 'RECEIVED_GR' && data.can_return) {
+            actions.append(orderAction(order, 'Retur barang', openReturn));
+        } else if (Number(order.has_returns)) {
+            actions.append(orderAction(order, 'Lihat retur barang', openReturn));
+        }
         if (order.status === 'RECEIVED_GR' && data.can_invoice) {
             actions.append(orderAction(order, 'Catat invoice', openInvoice));
         }
@@ -812,7 +916,7 @@ function renderPurchaseOrders(view) {
             button.setAttribute('aria-controls', actionsDialog.id);
             button.addEventListener('click', () => openOrderActions(order));
             row.insertCell().append(button, journalPreviewButton('pembelian', order.document_number,
-                [order.receipt_journal_id, order.invoice_journal_id, order.payment_journal_id]));
+                {order_id: order.receipt_journal_id ? order.id : ''}));
 
             const [dpp, ppn] = [scaled(order.dpp, 2), scaled(order.ppn, 2)];
             const unit = data.units.find(option => option.code === order.unit_code);
@@ -897,6 +1001,45 @@ function renderPurchaseOrders(view) {
         if (order && event.submitter?.value === 'cancel-po') cancelOrder(order);
     });
     retry.addEventListener('click', () => load('', requestedPage, requestedCurrentMonth));
+    returnClose.addEventListener('click', () => returnDialog.close());
+    returnDialog.addEventListener('cancel', event => { if (returnSubmit.disabled) event.preventDefault(); });
+    returnForm.addEventListener('input', event => {
+        if (event.target.matches('[data-return-qty]')) {
+            select('[data-return-total]').textContent = currency(additionalReturnDpp(returnForm));
+        }
+    });
+    returnForm.addEventListener('submit', async event => {
+        event.preventDefault();
+        if (!returning || returnForm.hidden) return;
+        const date = returnForm.elements.return_date.value;
+        const earliest = returning.return_summary.last_date || returning.receipt.receipt_date;
+        const quantities = returnQuantities(returnForm);
+        if (!validDate(date) || date < earliest || date > data.today) {
+            returnError.textContent = 'Tanggal retur harus di antara ' + earliest + ' dan hari ini.';
+            return;
+        }
+        if (!Object.values(quantities).some(value => scaled(value, 3) > 0n)) {
+            returnError.textContent = 'Masukkan Qty Retur lebih dari nol untuk minimal satu barang.';
+            return;
+        }
+        const values = new FormData(returnForm);
+        values.set('quantities', JSON.stringify(quantities));
+        values.set('action', 'return');
+        values.set('id', returning.id);
+        values.set('revision', String(returning.revision));
+        values.set('csrf', document.querySelector('.account input[name="csrf"]').value);
+        returnError.textContent = '';
+        returnSubmit.disabled = returnClose.disabled = true;
+        try {
+            const result = await request('', values);
+            returnDialog.close();
+            await load(result.message);
+        } catch (failure) {
+            returnError.textContent = failure.message;
+        } finally {
+            returnSubmit.disabled = returnClose.disabled = false;
+        }
+    });
     paymentClose.addEventListener('click', () => paymentDialog.close());
     paymentDialog.addEventListener('cancel', event => { if (paymentSubmit.disabled) event.preventDefault(); });
     paymentForm.addEventListener('submit', async event => {
@@ -950,8 +1093,7 @@ function renderPurchaseOrders(view) {
             return;
         }
         const values = new FormData(invoiceForm);
-        const returns = Array.from(invoiceForm.querySelectorAll('[data-return-qty]'), input => [input.dataset.sku, input.value]);
-        values.set('returns', JSON.stringify(Object.fromEntries(returns)));
+        values.set('returns', JSON.stringify(returnQuantities(invoiceForm)));
         values.set('adjustments', JSON.stringify(adjustments));
         values.set('invoice_total', amount);
         values.set('action', 'invoice');

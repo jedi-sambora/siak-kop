@@ -5,7 +5,7 @@ require_once __DIR__ . '/settlement.php';
 function journal_preview_sources()
 {
     return array(
-        'pembelian' => array('BAPB', 'PO_INVOICE', 'PO_PAYMENT'),
+        'pembelian' => array('BAPB', 'BAPB_RETURN', 'PO_INVOICE', 'PO_PAYMENT'),
         'pos' => array('POS', 'POS_AR'),
         'usp' => array('USP'),
         'settlement' => array('POS_QRIS', 'USP_QRIS', 'RAK')
@@ -16,7 +16,7 @@ function journal_source_options($allowed = array())
 {
     $labels = array(
         'JU' => 'Jurnal Umum', 'ADJ' => 'Penyesuaian', 'BAPB' => 'Penerimaan Barang', 'PO_INVOICE' => 'Invoice Pembelian',
-        'PO_PAYMENT' => 'Pelunasan Supplier', 'POS' => 'Penjualan POS', 'POS_AR' => 'Penerimaan Piutang POS',
+        'BAPB_RETURN' => 'Retur Pembelian', 'PO_PAYMENT' => 'Pelunasan Supplier', 'POS' => 'Penjualan POS', 'POS_AR' => 'Penerimaan Piutang POS',
         'POS_QRIS' => 'Pencairan QRIS POS', 'USP' => 'Simpan Pinjam', 'USP_QRIS' => 'Pencairan QRIS USP', 'RAK' => 'Ayat Silang'
     );
     if ($allowed) return array_intersect_key($labels, array_flip($allowed));

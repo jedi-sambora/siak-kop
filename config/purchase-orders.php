@@ -48,6 +48,29 @@ function po_valid_date($date)
         && checkdate((int) $parts[2], (int) $parts[3], (int) $parts[1]);
 }
 
+function po_returns_ready()
+{
+    static $ready;
+    if ($ready === null) {
+        $ready = (bool) query("SELECT 1 AS ready FROM information_schema.TABLES
+            WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'purchase_returns' AND TABLE_TYPE = 'BASE TABLE'")->fields;
+    }
+    return $ready;
+}
+
+function po_journal_ids($id)
+{
+    $sql = 'SELECT CAST(journal_id AS CHAR) AS journal_id FROM goods_receipts WHERE order_id = ?
+        UNION ALL SELECT CAST(journal_id AS CHAR) FROM supplier_invoices WHERE order_id = ?
+        UNION ALL SELECT CAST(journal_id AS CHAR) FROM supplier_payments WHERE order_id = ? AND journal_id IS NOT NULL';
+    $params = array($id, $id, $id);
+    if (po_returns_ready()) {
+        $sql .= ' UNION ALL SELECT CAST(journal_id AS CHAR) FROM purchase_returns WHERE order_id = ? AND journal_id IS NOT NULL';
+        $params[] = $id;
+    }
+    return array_column(query($sql, $params)->GetArray(), 'journal_id');
+}
+
 function po_list($input)
 {
     $term = $input['q'] ?? '';
@@ -95,8 +118,9 @@ function po_list($input)
     $from = ' FROM purchase_orders p LEFT JOIN goods_receipts r ON r.order_id = p.id
         LEFT JOIN supplier_invoices i ON i.order_id = p.id LEFT JOIN supplier_payments pay ON pay.order_id = p.id';
     if ($conditions) $from .= ' WHERE ' . implode(' AND ', $conditions);
+    $hasReturns = po_returns_ready() ? 'EXISTS (SELECT 1 FROM purchase_returns pr WHERE pr.order_id = p.id)' : '0';
     $result = array();
-    db_transaction(function () use ($from, $params, $size, $page, &$result) {
+    db_transaction(function () use ($from, $params, $size, $page, $hasReturns, &$result) {
         $total = (int) query('SELECT COUNT(*) AS total' . $from, $params)->fields['total'];
         $pages = max(1, (int) ceil($total / $size));
         $page = min($page, $pages);
@@ -105,7 +129,7 @@ function po_list($input)
         foreach (query('SELECT CAST(p.id AS CHAR) AS id, p.document_number, p.document_date, p.supplier_name,
             p.status, p.dpp, p.ppn, p.revision, r.document_number AS receipt_number, p.unit_code,
             CAST(r.journal_id AS CHAR) AS receipt_journal_id, CAST(i.journal_id AS CHAR) AS invoice_journal_id,
-            CAST(pay.journal_id AS CHAR) AS payment_journal_id'
+            CAST(pay.journal_id AS CHAR) AS payment_journal_id, ' . $hasReturns . ' AS has_returns'
             . $from . ' ORDER BY p.id DESC LIMIT ? OFFSET ?',
             array_merge($params, array($size, $offset))) as $row) {
             $orders[] = $row;

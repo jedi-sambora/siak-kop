@@ -29,14 +29,14 @@ CREATE PROCEDURE siak_go_live_clear_transactions(IN p_database VARCHAR(64), IN p
 SQL SECURITY INVOKER
 BEGIN
     DECLARE v_tables VARCHAR(1024) DEFAULT CONCAT(
-        'supplier_payments,supplier_invoices,goods_receipts,purchase_order_lines,purchase_orders,',
+        'supplier_payments,supplier_invoices,purchase_returns,goods_receipts,purchase_order_lines,purchase_orders,',
         'direct_goods_receipt_lines,direct_goods_receipts,',
         'pos_bill_payments,pos_receivables,pos_qris_queue,pos_sale_lines,pos_sales,',
         'usp_qris_settlements,usp_transactions,fund_transfers,manual_journals,inventory_movements,inventory_stock_balances,inventory_stock_periods,',
         'journal_lines,journal_entries,document_sequences,audit_log'
     );
     DECLARE v_audit_codes VARCHAR(512) DEFAULT CONCAT(
-        'PO_CREATE,PO_UPDATE,PO_CANCEL,PO_RECEIVE,DIRECT_RECEIVE,PO_INVOICE,PO_PAYMENT,PO_CLOSE_ZERO,',
+        'PO_CREATE,PO_UPDATE,PO_CANCEL,PO_RECEIVE,DIRECT_RECEIVE,PO_RETURN,PO_INVOICE,PO_PAYMENT,PO_CLOSE_ZERO,',
         'POS_SALE,POS_AR,POS_QRIS,USP_TRANSACTION,USP_QRIS,RAK,MANUAL_JOURNAL,STOCK_OPENING,STOCK_CLOSING'
     );
     DECLARE EXIT HANDLER FOR SQLEXCEPTION
@@ -78,6 +78,7 @@ BEGIN
 
         DELETE FROM supplier_payments;
         DELETE FROM supplier_invoices;
+        DELETE FROM purchase_returns;
         DELETE FROM goods_receipts;
         DELETE FROM purchase_order_lines;
         DELETE FROM purchase_orders;
@@ -112,6 +113,7 @@ BEGIN
     SELECT 'supplier_payments' AS tabel, COUNT(*) AS baris_transaksi FROM supplier_payments
     UNION ALL SELECT 'supplier_invoices', COUNT(*) FROM supplier_invoices
     UNION ALL SELECT 'goods_receipts', COUNT(*) FROM goods_receipts
+    UNION ALL SELECT 'purchase_returns', COUNT(*) FROM purchase_returns
     UNION ALL SELECT 'purchase_order_lines', COUNT(*) FROM purchase_order_lines
     UNION ALL SELECT 'purchase_orders', COUNT(*) FROM purchase_orders
     UNION ALL SELECT 'direct_goods_receipt_lines', COUNT(*) FROM direct_goods_receipt_lines

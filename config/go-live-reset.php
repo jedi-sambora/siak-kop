@@ -13,7 +13,7 @@ function go_live_reset_filters()
     // Delete dependent rows before their parent rows. Keep this scope aligned
     // with bin/clear-transactions-for-go-live.sql.
     $tables = array(
-        'supplier_payments', 'supplier_invoices', 'goods_receipts', 'purchase_order_lines', 'purchase_orders',
+        'supplier_payments', 'supplier_invoices', 'purchase_returns', 'goods_receipts', 'purchase_order_lines', 'purchase_orders',
         'direct_goods_receipt_lines', 'direct_goods_receipts',
         'pos_bill_payments', 'pos_receivables', 'pos_qris_queue', 'pos_sale_lines', 'pos_sales',
         'usp_qris_settlements', 'usp_transactions', 'fund_transfers', 'manual_journals', 'inventory_movements',
@@ -22,7 +22,7 @@ function go_live_reset_filters()
     );
     $filters = array_fill_keys($tables, '');
     $filters['audit_log'] = " WHERE BINARY action_code IN (
-        'PO_CREATE', 'PO_UPDATE', 'PO_CANCEL', 'PO_RECEIVE', 'DIRECT_RECEIVE', 'PO_INVOICE', 'PO_PAYMENT', 'PO_CLOSE_ZERO',
+        'PO_CREATE', 'PO_UPDATE', 'PO_CANCEL', 'PO_RECEIVE', 'DIRECT_RECEIVE', 'PO_RETURN', 'PO_INVOICE', 'PO_PAYMENT', 'PO_CLOSE_ZERO',
         'POS_SALE', 'POS_AR', 'POS_QRIS', 'USP_TRANSACTION', 'USP_QRIS', 'RAK', 'MANUAL_JOURNAL', 'STOCK_OPENING', 'STOCK_CLOSING')";
     return $filters;
 }

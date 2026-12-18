@@ -1,5 +1,5 @@
 <?php
-require_once __DIR__ . '/inventory.php';
+require_once __DIR__ . '/purchase-returns.php';
 
 function po_can_invoice($user)
 {
@@ -58,7 +58,7 @@ function po_post_invoice($input, $user)
             throw new DomainException('PO sudah berubah atau belum diterima. Muat ulang daftar PO.');
         }
         inventory_lock_unit($order['unit_code']);
-        $receipt = query('SELECT document_number, receipt_date, dpp FROM goods_receipts WHERE order_id = ?', array($id))->fields;
+        $receipt = query('SELECT receipt_date, dpp FROM goods_receipts WHERE order_id = ?', array($id))->fields;
         if (!$receipt || $date < $receipt['receipt_date']) {
             throw new InvalidArgumentException('Tanggal invoice tidak boleh sebelum tanggal BAPB.');
         }
@@ -72,38 +72,18 @@ function po_post_invoice($input, $user)
         $supplier = query('SELECT payment_days FROM suppliers WHERE code = ? FOR SHARE', array($order['supplier_code']))->fields;
         $days = (int) $supplier['payment_days'];
         $dueDate = (new DateTimeImmutable($date))->modify('+' . $days . ' days')->format('Y-m-d');
-        $returnRows = array();
-        $count = 0;
-        foreach (query("SELECT l.line_number, l.sku, l.unit_code, COALESCE(m.quantity, 0.000) AS received_qty
-            FROM purchase_order_lines l LEFT JOIN inventory_movements m ON m.source_type = 'BAPB'
-                AND m.source_number = ? AND m.source_line = l.line_number WHERE l.order_id = ? ORDER BY l.sku",
-            array($receipt['document_number'], $id)) as $line) {
-            $count++;
-            $qty = $returns[$line['sku']] ?? null;
-            if (!is_string($qty) || !preg_match('/\A[0-9]{1,6}(?:\.[0-9]{1,3})?\z/', $qty)
-                || receipt_quantity_milli($qty) > receipt_quantity_milli($line['received_qty'])) {
-                throw new InvalidArgumentException('Qty Retur ' . $line['sku'] . ' harus antara nol dan Qty Terima.');
-            }
-            if (receipt_quantity_milli($qty) > 0) {
-                if (!$returnRows) $period = inventory_posting_period($order['unit_code'], $date);
-                inventory_require_quantity($order['unit_code'], $period, $date, $line['sku'], $line['unit_code'], $qty);
-                $returnRows[(int) $line['line_number']] = $qty;
-            }
+        $priorReturns = po_return_summary($id);
+        if ($priorReturns['last_date'] && $date < $priorReturns['last_date']) {
+            throw new InvalidArgumentException('Tanggal invoice tidak boleh sebelum tanggal retur terakhir.');
         }
-        if (!$count || $count !== count($returns)) throw new InvalidArgumentException('Rincian retur tidak sesuai dengan PO.');
-
+        $returnRows = po_validate_return_rows($id, $order['unit_code'], $date, $returns);
         $number = next_document_number('INV', substr($date, 0, 4), substr($date, 5, 2));
-        foreach ($returnRows as $lineNumber => $qty) {
-            query("INSERT INTO inventory_movements (source_type, source_number, source_line, movement_date, sku, unit_code, business_unit_code, quantity, dpp)
-                SELECT 'PO_RETURN', ?, line_number, ?, sku, unit_code, ?, -CAST(? AS DECIMAL(9,3)),
-                    -ROUND(CAST(? AS DECIMAL(9,3)) * unit_price, 2)
-                FROM purchase_order_lines WHERE order_id = ? AND line_number = ?",
-                array($number, $date, $order['unit_code'], $qty, $qty, $id, $lineNumber));
-        }
-        $returned = query("SELECT COALESCE(-SUM(dpp), 0.00) AS amount FROM inventory_movements
-            WHERE source_type = 'PO_RETURN' AND source_number = ?", array($number))->fields['amount'];
-        $net = query('SELECT CAST(? AS DECIMAL(20,2)) - CAST(? AS DECIMAL(20,2)) AS amount',
-            array($receipt['dpp'], $returned))->fields['amount'];
+        $additionalReturn = po_post_return_movements('PO_RETURN', $number, $date, $order['unit_code'], $returnRows);
+        $values = query('SELECT remaining, returned, remaining - CAST(? AS DECIMAL(20,2)) AS net
+            FROM (SELECT CAST(? AS DECIMAL(20,2)) - CAST(? AS DECIMAL(20,2)) AS remaining,
+                CAST(? AS DECIMAL(20,2)) + CAST(? AS DECIMAL(20,2)) AS returned) AS return_totals',
+            array($additionalReturn, $receipt['dpp'], $priorReturns['dpp'], $priorReturns['dpp'], $additionalReturn))->fields;
+        $net = $values['net'];
         $ppn = query('SELECT ROUND(CAST(? AS DECIMAL(20,2)) * CAST(? AS DECIMAL(9,6)) / 100, 2) AS amount',
             array($net, $order['pkp_status'] === 'PKP' ? $order['ppn_percent'] : '0'))->fields['amount'];
         $allocated = $adjustmentAmounts ? implode(' + ', array_fill(0, count($adjustmentAmounts), 'CAST(? AS DECIMAL(20,2))')) : '0.00';
@@ -115,8 +95,9 @@ function po_post_invoice($input, $user)
         if (!(int) $totals['balanced']) {
             throw new InvalidArgumentException('Jumlah alokasi harus sama dengan selisih total invoice supplier dan hasil pencocokan PO/BAPB.');
         }
-        $entries = array(array('210040', $receipt['dpp'], '0'));
-        if ((float) $returned > 0) $entries[] = array('110017', '0', $returned);
+        $entries = array();
+        if ((float) $values['remaining'] > 0) $entries[] = array('210040', $values['remaining'], '0');
+        if ((float) $additionalReturn > 0) $entries[] = array('110017', '0', $additionalReturn);
         if ((float) $ppn > 0) $entries[] = array('110025', $ppn, '0');
         if ((float) $totals['submitted'] > 0) $entries[] = array('210039', '0', $totals['submitted']);
         foreach ($adjustments as $line) {
@@ -124,23 +105,12 @@ function po_post_invoice($input, $user)
                 ? array($line->account_code, $line->amount, '0')
                 : array($line->account_code, '0', $line->amount);
         }
-        foreach ($entries as $entry) {
-            if (!query('SELECT code FROM coa_accounts WHERE code = ?', array($entry[0]))->fields) {
-                throw new DomainException('Akun jurnal ' . $entry[0] . ' belum tersedia di Master COA.');
-            }
-        }
-        query('INSERT INTO journal_entries (source_type, source_number, journal_date, description, business_unit_code) VALUES (?, ?, ?, ?, ?)',
-            array('PO_INVOICE', $number, $date, 'Invoice pembelian ' . $order['document_number'], $order['unit_code']));
-        $journal = (string) db()->Insert_ID();
-        foreach ($entries as $index => $entry) {
-            query('INSERT INTO journal_lines (journal_id, line_number, account_code, debit, credit) VALUES (?, ?, ?, ?, ?)',
-                array_merge(array($journal, $index + 1), $entry));
-        }
+        $journal = post_fund_journal('PO_INVOICE', $number, $date, 'Invoice pembelian ' . $order['document_number'], $entries, $order['unit_code']);
         query('INSERT INTO supplier_invoices (order_id, document_number, supplier_code, supplier_invoice_number, invoice_date,
             tax_invoice_number, payment_days, due_date, receipt_dpp, return_dpp, net_dpp, ppn, total, supplier_total, journal_id, recorded_by)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
             array($id, $number, $order['supplier_code'], $supplierNumber, $date, $taxNumber === '' ? null : $taxNumber,
-                $days, $dueDate, $receipt['dpp'], $returned, $net, $ppn, $totals['total'], $totals['submitted'], $journal, $user['id']));
+                $days, $dueDate, $receipt['dpp'], $values['returned'], $net, $ppn, $totals['total'], $totals['submitted'], $journal, $user['id']));
         query("UPDATE purchase_orders SET status = 'INVOICED', revision = revision + 1 WHERE id = ?", array($id));
         audit($user['id'], 'PO_INVOICE', $number);
     });

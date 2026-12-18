@@ -22,5 +22,8 @@
    - Ada validasi stock 
    - ditamhakan  closing pertanggal ( bisa di pilih tgl nya)   
        untuk mendapatkan saldo awal
+ 18 des 26
+ 1. penerimaan barang di tambah df , bonus , discount
+ 2 modul retrun di modul penjualan aksi      
 
    
