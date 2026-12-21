@@ -23,7 +23,7 @@ function go_live_reset_filters()
     $filters = array_fill_keys($tables, '');
     $filters['audit_log'] = " WHERE BINARY action_code IN (
         'PO_CREATE', 'PO_UPDATE', 'PO_CANCEL', 'PO_RECEIVE', 'DIRECT_RECEIVE', 'PO_RETURN', 'PO_INVOICE', 'PO_PAYMENT', 'PO_CLOSE_ZERO',
-        'POS_SALE', 'POS_AR', 'POS_QRIS', 'USP_TRANSACTION', 'USP_QRIS', 'RAK', 'MANUAL_JOURNAL', 'STOCK_OPENING', 'STOCK_CLOSING')";
+        'POS_SALE', 'POS_COA_EDIT', 'POS_AR', 'POS_QRIS', 'USP_TRANSACTION', 'USP_QRIS', 'RAK', 'MANUAL_JOURNAL', 'STOCK_OPENING', 'STOCK_CLOSING')";
     return $filters;
 }
 

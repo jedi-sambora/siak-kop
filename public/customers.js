@@ -2,7 +2,7 @@ function renderCustomers(view) {
     view.innerHTML = `
         <div class="coa-heading"><h2>Master Customer</h2></div>
         <div class="coa-toolbar">
-            <input type="search" aria-label="Cari customer" placeholder="Cari kode, nama, atau NPWP">
+            <input type="search" aria-label="Cari customer" placeholder="Cari kode, nama, atau NPWP/NIK">
             <select aria-label="Kategori customer">
                 <option value="">Semua kategori</option>
                 <option value="UMUM">Umum</option><option value="KARYAWAN">Karyawan</option>
@@ -14,7 +14,7 @@ function renderCustomers(view) {
         <div class="coa-scroll" tabindex="0" role="region" aria-label="Tabel customer">
             <table class="coa-table">
                 <thead><tr><th scope="col">Kode</th><th scope="col">Nama customer</th><th scope="col">Kategori</th>
-                    <th scope="col">Status PKP</th><th scope="col">NPWP</th><th scope="col">Limit kredit</th>
+                    <th scope="col">Status PKP</th><th scope="col">NPWP/NIK</th><th scope="col">Limit kredit</th>
                     <th scope="col">Termin TOP</th><th scope="col">Kredit diizinkan</th>
                     <th scope="col">Piutang terbuka</th><th scope="col">Aksi</th></tr></thead>
                 <tbody></tbody>
@@ -33,7 +33,7 @@ function renderCustomers(view) {
                         <option value="KORPORASI">Korporasi</option>
                     </select></label>
                     <label>Status PKP<select name="pkp_status"><option>NON-PKP</option><option>PKP</option></select></label>
-                    <label>NPWP<input name="npwp" maxlength="32"></label>
+                    <label>NPWP/NIK<input name="npwp" maxlength="32"></label>
                     <label>Limit kredit toko (Rp)<input name="credit_limit" inputmode="decimal" maxlength="22" required></label>
                     <label>Termin TOP (hari)<input type="number" name="payment_days" min="0" max="3650" required></label>
                     <label>Kredit diizinkan<select name="credit_allowed"><option value="0">Tidak</option><option value="1">Ya</option></select></label>

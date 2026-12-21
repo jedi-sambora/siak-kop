@@ -22,7 +22,7 @@ function customer_validate($input)
     }
     if (strlen($row['npwp']) > 32 || ($row['npwp'] !== '' && !preg_match('/\A[0-9]+(?:[.-][0-9]+)*\z/', $row['npwp']))
         || ($row['pkp_status'] === 'PKP' && $row['npwp'] === '')) {
-        throw new InvalidArgumentException('NPWP wajib untuk PKP dan hanya boleh berisi angka, titik, dan tanda hubung (maksimal 32 karakter).');
+        throw new InvalidArgumentException('NPWP wajib untuk PKP. NPWP/NIK hanya boleh berisi angka, titik, dan tanda hubung (maksimal 32 karakter).');
     }
     if (!preg_match('/\A[0-9]{1,4}\z/', $row['payment_days']) || (int) $row['payment_days'] > 3650) {
         throw new InvalidArgumentException('Termin harus berupa 0–3650 hari.');

@@ -125,10 +125,11 @@ function po_receipt($id)
     return $receipt;
 }
 
-function po_journal_lines($journalId)
+function po_journal_lines($journalId, $includeManualAddition = false)
 {
     $lines = array();
-    foreach (query('SELECT l.account_code, c.name AS account_name, l.debit, l.credit
+    $manualField = $includeManualAddition ? ', l.is_manual_addition' : '';
+    foreach (query('SELECT l.line_number, l.account_code, c.name AS account_name, l.debit, l.credit' . $manualField . '
         FROM journal_lines l JOIN coa_accounts c ON c.code = l.account_code
         WHERE l.journal_id = ? ORDER BY l.line_number', array($journalId)) as $line) {
         $lines[] = $line;

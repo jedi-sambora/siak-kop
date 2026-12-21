@@ -26,4 +26,12 @@
  1. penerimaan barang di tambah df , bonus , discount
  2 modul retrun di modul penjualan aksi      
 
-   
+ 21 des 26
+1.  jika customer status nya PKP = non PKP
+jika ber npwp/bernik maka PPN nya masuk ke coa hutang PPN
+jika tidak bernpwp   maka ppn nya masuk ke coa hutang PPN di gunggung  
+
+2. [14:13, 12/21/2026] Dom Delonica: untuk penjualan kredit dlam halini semua penjualan ke domusindo itu kredit semua
+[14:13, 12/21/2026] Dom Delonica: maka COA debitnya bukan ke Kas Toko tp ke coa Piutang Usaha
+ 3. utk transaksi imbal2 karena itu masuk ke kategori jasa (jasa angkutan) maka ada tambahan COA Pajak Dibayar Dimuka PPh 23 di sisi debit (nilainya 2% dari nilai DPP)
+    ini di tambahkan manual di kolom aksi

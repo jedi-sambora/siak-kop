@@ -16,10 +16,17 @@ function pos_initial_bill_statuses()
     return array('TUNAI' => 'PAID', 'BANK' => 'PAID', 'QRIS' => 'PENDING', 'KREDIT' => 'OPEN');
 }
 
+function pos_ppn_account($customer)
+{
+    $taxId = trim($customer['npwp']);
+    $hasTaxId = preg_match('/\A[0-9]+(?:[.-][0-9]+)*\z/', $taxId) && preg_match('/[1-9]/', $taxId);
+    return $customer['pkp_status'] === 'PKP' || $hasTaxId ? '210037' : '210038';
+}
+
 function pos_sale_items()
 {
     return query('SELECT sku, name, unit, sale_price, unit_cost, revision FROM items
-        WHERE active = 1 AND sale_price IS NOT NULL AND unit_cost IS NOT NULL ORDER BY name, sku')->GetArray();
+        WHERE active = 1 AND sale_price IS NOT NULL ORDER BY name, sku')->GetArray();
 }
 
 function pos_validate_history_range($start, $end)
@@ -74,7 +81,8 @@ function pos_history_rows($start, $end, $size = null, $offset = 0)
         LEFT JOIN journal_entries e ON e.id = s.journal_id LEFT JOIN business_units u ON u.code = e.business_unit_code
         LEFT JOIN journal_lines debit ON debit.journal_id = s.journal_id AND debit.line_number = 1
         LEFT JOIN journal_lines revenue ON revenue.journal_id = s.journal_id AND revenue.line_number = 2
-        LEFT JOIN journal_lines tax ON tax.journal_id = s.journal_id AND tax.account_code IN ('210037', '210038')
+        LEFT JOIN journal_lines tax ON tax.journal_id = s.journal_id AND s.ppn > 0
+            AND tax.line_number = 3 AND tax.account_code IN ('210037', '210038')
         LEFT JOIN coa_accounts a ON a.code = debit.account_code
         WHERE s.sale_date BETWEEN ? AND ? ORDER BY s.sale_date DESC, s.id DESC";
     if ($size !== null) return query($sql . ' LIMIT ? OFFSET ?', array($start, $end, $size, $offset));
@@ -151,7 +159,7 @@ function pos_save($sale, $userId)
         $period = inventory_posting_period($sale['unit'], $date, true);
         if ((int) substr($date, 0, 4) !== coa_book_year()) throw new DomainException('Tanggal penjualan harus berada pada tahun buku aktif.');
 
-        $customer = query('SELECT code, name, category, pkp_status, credit_limit, payment_days, credit_allowed
+        $customer = query('SELECT code, name, category, pkp_status, npwp, credit_limit, payment_days, credit_allowed
             FROM customers WHERE code = ? FOR UPDATE', array($sale['customer']))->fields;
         if (!$customer) throw new InvalidArgumentException('Customer tidak ditemukan.');
         $credit = $sale['payment'] === 'KREDIT';
@@ -168,7 +176,7 @@ function pos_save($sale, $userId)
         foreach ($sale['lines'] as $index => $line) {
             $item = query('SELECT sku, name, unit, sale_price, unit_cost, revision FROM items WHERE sku = ? AND active = 1 FOR SHARE',
                 array($line['sku']))->fields;
-            if (!$item || (string) $item['revision'] !== $line['revision'] || $item['sale_price'] === null || $item['unit_cost'] === null) {
+            if (!$item || (string) $item['revision'] !== $line['revision'] || $item['sale_price'] === null) {
                 throw new DomainException('Data barang ' . $line['sku'] . ' telah berubah atau harga belum lengkap. Muat ulang daftar barang.');
             }
             inventory_require_quantity($sale['unit'], $period, $date, $item['sku'], $item['unit'], $line['quantity']);
@@ -177,7 +185,7 @@ function pos_save($sale, $userId)
                 $line['quantity'], $item['sale_price'], $item['unit_cost']));
         }
         $totals = query('SELECT dpp, hpp, CAST(ROUND(dpp * CAST(? AS DECIMAL(9,6)) / 100, 0) AS DECIMAL(20,2)) AS ppn
-            FROM (SELECT SUM(line_total) AS dpp, SUM(cost_total) AS hpp FROM pos_sale_lines WHERE sale_id = ?) totals',
+            FROM (SELECT SUM(line_total) AS dpp, COALESCE(SUM(cost_total), 0) AS hpp FROM pos_sale_lines WHERE sale_id = ?) totals',
             array(po_ppn_rate(), $id))->fields;
         if ((float) $totals['dpp'] <= 0) throw new InvalidArgumentException('Total DPP penjualan harus lebih dari nol.');
         $gross = query('SELECT CAST(? AS DECIMAL(20,2)) + CAST(? AS DECIMAL(20,2)) AS total', array($totals['dpp'], $totals['ppn']))->fields['total'];
@@ -193,7 +201,7 @@ function pos_save($sale, $userId)
         }
         $entries = array(array(pos_payment_methods()[$sale['payment']], $gross, '0'),
             array(pos_sale_types()[$sale['type']], '0', $totals['dpp']));
-        if ((float) $totals['ppn'] > 0) $entries[] = array($customer['pkp_status'] === 'PKP' ? '210037' : '210038', '0', $totals['ppn']);
+        if ((float) $totals['ppn'] > 0) $entries[] = array(pos_ppn_account($customer), '0', $totals['ppn']);
         if ((float) $totals['hpp'] > 0) {
             $entries[] = array('410070', $totals['hpp'], '0');
             $entries[] = array('110017', '0', $totals['hpp']);
@@ -213,9 +221,140 @@ function pos_save($sale, $userId)
         query('UPDATE pos_sales SET journal_id = ?, dpp = ?, ppn = ?, hpp = ? WHERE id = ?',
             array($journal, $totals['dpp'], $totals['ppn'], $totals['hpp'], $id));
         query("INSERT INTO inventory_movements (source_type, source_number, source_line, movement_date, sku, unit_code, business_unit_code, quantity, dpp)
-            SELECT 'POS', ?, line_number, ?, sku, unit_code, ?, -quantity, -cost_total FROM pos_sale_lines WHERE sale_id = ?",
+            SELECT 'POS', ?, line_number, ?, sku, unit_code, ?, -quantity, -COALESCE(cost_total, 0) FROM pos_sale_lines WHERE sale_id = ?",
             array($number, $date, $sale['unit'], $id));
         audit($userId, 'POS_SALE', $number);
     });
     return $number;
+}
+
+function pos_update_coa($input, $userId)
+{
+    require_once __DIR__ . '/journal.php';
+
+    $id = $input['id'] ?? '';
+    $changes = json_decode(journal_text($input, 'changes', '[]'), true);
+    $newLines = json_decode(journal_text($input, 'additions', '[]'), true);
+    $removedLines = json_decode(journal_text($input, 'deletions', '[]'), true);
+    if (!is_string($id) || !preg_match('/\A[1-9][0-9]{0,18}\z/', $id)
+        || !is_array($changes) || !is_array($newLines) || !is_array($removedLines)
+        || (!$changes && !$newLines && !$removedLines)
+        || count($changes) + count($newLines) + count($removedLines) > 100) {
+        throw new InvalidArgumentException('Pilih penjualan dan isi hingga 100 perubahan baris jurnal.');
+    }
+
+    $edited = array();
+    foreach ($changes as $change) {
+        $number = $change['line_number'] ?? null;
+        $from = $change['from'] ?? null;
+        $to = $change['to'] ?? null;
+        if (!is_int($number) || $number < 1 || $number > 65535 || isset($edited[$number])
+            || !is_string($from) || !preg_match('/\A[0-9]{6}\z/', $from)
+            || !is_string($to) || !preg_match('/\A[0-9]{6}\z/', $to)) {
+            throw new InvalidArgumentException('Baris jurnal atau kode COA tidak valid.');
+        }
+        $edited[$number] = array($from, $to);
+    }
+
+    $lastLine = filter_var($input['last_line'] ?? null, FILTER_VALIDATE_INT,
+        array('options' => array('min_range' => 1, 'max_range' => 65535 - count($newLines))));
+    if ($newLines && $lastLine === false) {
+        throw new InvalidArgumentException('Nomor baris jurnal tidak valid. Buka ulang Edit COA.');
+    }
+    $added = array();
+    foreach ($newLines as $line) {
+        if (!is_array($line)) throw new InvalidArgumentException('Baris tambahan jurnal tidak valid.');
+        $account = journal_text($line, 'account');
+        $debit = journal_amount($line, 'debit');
+        $credit = journal_amount($line, 'credit');
+        if (!preg_match('/\A[0-9]{6}\z/', $account) || ($debit === '0.00') === ($credit === '0.00')) {
+            throw new InvalidArgumentException('Pilih akun dan isi salah satu nominal debit atau kredit pada setiap baris baru.');
+        }
+        $added[] = array('account_code' => $account, 'debit' => $debit, 'credit' => $credit);
+    }
+
+    $removed = array();
+    foreach ($removedLines as $line) {
+        $number = $line['line_number'] ?? null;
+        if (!is_int($number) || $number < 1 || $number > 65535 || isset($removed[$number]) || isset($edited[$number])) {
+            throw new InvalidArgumentException('Baris jurnal yang akan dihapus tidak valid.');
+        }
+        $account = journal_text($line, 'account');
+        $debit = journal_amount($line, 'debit');
+        $credit = journal_amount($line, 'credit');
+        if (!preg_match('/\A[0-9]{6}\z/', $account) || ($debit === '0.00') === ($credit === '0.00')) {
+            throw new InvalidArgumentException('Akun atau nominal baris yang akan dihapus tidak valid.');
+        }
+        $removed[$number] = array('account_code' => $account, 'debit' => $debit, 'credit' => $credit);
+    }
+    if ($added && ($edited || $removed) && max(array_keys($edited + $removed)) > $lastLine) {
+        throw new InvalidArgumentException('Perubahan akun harus merujuk ke baris jurnal yang sudah ada.');
+    }
+
+    $document = '';
+    db_transaction(function () use ($id, $edited, $added, $removed, $lastLine, $userId, &$document) {
+        $sale = query("SELECT s.document_number, s.journal_id
+            FROM pos_sales s JOIN journal_entries j ON j.id = s.journal_id
+            WHERE s.id = ? AND j.source_type = 'POS' AND j.source_number = s.document_number FOR UPDATE",
+            array($id))->fields;
+        if (!$sale) {
+            throw new InvalidArgumentException('Jurnal penjualan tidak ditemukan.');
+        }
+        $document = $sale['document_number'];
+        $lines = query('SELECT line_number, account_code, debit, credit, is_manual_addition FROM journal_lines
+            WHERE journal_id = ? ORDER BY line_number FOR UPDATE',
+            array($sale['journal_id']))->GetArray();
+        $byNumber = array_column($lines, null, 'line_number');
+        $targets = array_unique(array_merge(array_column($edited, 1), array_column($added, 'account_code')));
+        foreach ($targets as $code) {
+            if (!query('SELECT code FROM coa_accounts WHERE code = ? FOR SHARE', array($code))->fields) {
+                throw new InvalidArgumentException('Kode COA ' . $code . ' tidak ditemukan.');
+            }
+        }
+        foreach ($edited as $number => list($from, $to)) {
+            $current = $byNumber[$number]['account_code'] ?? null;
+            if ($current === $to) continue;
+            if ($current !== $from) {
+                throw new DomainException('Akun jurnal sudah berubah. Buka ulang Edit COA lalu coba kembali.');
+            }
+            query('UPDATE journal_lines SET account_code = ? WHERE journal_id = ? AND line_number = ?',
+                array($to, $sale['journal_id'], $number));
+            audit($userId, 'POS_COA_EDIT', sprintf('%s #%d %s>%s', $document, $number, $from, $to));
+        }
+        foreach ($added as $offset => $line) {
+            $number = $lastLine + $offset + 1;
+            if ((int) array_key_last($byNumber) !== $lastLine) {
+                $saved = $byNumber[$number] ?? array();
+                if (!empty($saved['is_manual_addition']) && array_intersect_key($saved, $line) === $line) continue;
+                throw new DomainException('Baris jurnal sudah berubah. Buka ulang Edit COA lalu coba kembali.');
+            }
+            query('INSERT INTO journal_lines (journal_id, line_number, account_code, debit, credit, is_manual_addition)
+                VALUES (?, ?, ?, ?, ?, 1)',
+                array($sale['journal_id'], $number, $line['account_code'], $line['debit'], $line['credit']));
+            audit($userId, 'POS_COA_EDIT', sprintf('%s #%d +%s', $document, $number, $line['account_code']));
+        }
+        foreach ($removed as $number => $line) {
+            if (!isset($byNumber[$number])) continue;
+            if (!(int) $byNumber[$number]['is_manual_addition']) {
+                throw new InvalidArgumentException('Hanya baris COA yang ditambahkan manual yang dapat dihapus.');
+            }
+            if (array_intersect_key($byNumber[$number], $line) !== $line) {
+                throw new DomainException('Baris jurnal sudah berubah. Buka ulang Edit COA lalu coba kembali.');
+            }
+            query('DELETE FROM journal_lines WHERE journal_id = ? AND line_number = ?', array($sale['journal_id'], $number));
+            audit($userId, 'POS_COA_EDIT', sprintf('%s #%d -%s %s/%s',
+                $document, $number, $line['account_code'], $line['debit'], $line['credit']));
+        }
+        if ($added || $removed) {
+            $totals = query('SELECT COUNT(*) AS total, SUM(debit) = SUM(credit) AS balanced
+                FROM journal_lines WHERE journal_id = ?', array($sale['journal_id']))->fields;
+            if ((int) $totals['total'] < 2) {
+                throw new InvalidArgumentException('Jurnal penjualan harus memiliki minimal dua baris.');
+            }
+            if (!(int) $totals['balanced']) {
+                throw new InvalidArgumentException('Total debit jurnal harus sama dengan total kredit.');
+            }
+        }
+    });
+    return $document;
 }

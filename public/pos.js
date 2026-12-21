@@ -129,6 +129,15 @@ function renderPos(view) {
                 </div>
                 <form method="dialog" class="coa-actions"><button class="secondary" type="submit">Tutup</button></form>
             </dialog>
+            <dialog class="coa-dialog po-dialog" data-coa-dialog aria-labelledby="pos-coa-title">
+                <h2 id="pos-coa-title">Edit COA penjualan</h2>
+                <p class="muted" data-coa-document></p>
+                <div data-coa-frame></div>
+                <div data-coa-loading>
+                    <p class="muted" role="status"></p>
+                    <button type="button" class="secondary" data-coa-close>Tutup</button>
+                </div>
+            </dialog>
             <dialog class="coa-dialog po-dialog" data-bill-dialog aria-labelledby="pos-bill-title">
                 <h2 id="pos-bill-title"></h2>
                 <p class="muted" data-bill-sale></p>
@@ -194,6 +203,10 @@ function renderPos(view) {
     const billError = billForm.querySelector('[role="alert"]');
     const billSave = billForm.querySelector('[type="submit"]');
     const billClose = billForm.querySelector('[data-bill-close]');
+    const coaDialog = select('[data-coa-dialog]');
+    const coaFrame = select('[data-coa-frame]');
+    const coaLoading = select('[data-coa-loading]');
+    const coaClose = select('[data-coa-close]');
     const manageStock = select('[data-manage-stock]');
     const stockDialog = select('[data-stock-dialog]');
     const stockForm = stockDialog.querySelector('form');
@@ -206,7 +219,7 @@ function renderPos(view) {
     const rupiah = new Intl.NumberFormat('id-ID', {style:'currency', currency:'IDR', minimumFractionDigits:0, maximumFractionDigits:0});
     const typeLabels = { UMUM: 'Penjualan Umum', NON_OMI: 'Penjualan Non OMI', OMI: 'Penjualan OMI' };
     const categoryLabels = { UMUM: 'Umum', KARYAWAN: 'Karyawan', KORPORASI: 'Korporasi' };
-    const missingItemPrices = 'Belum ada barang siap dijual. Isi harga jual dan HPP di Master Data → Barang, lalu muat ulang daftar barang.';
+    const missingItemPrices = 'Belum ada barang siap dijual. Isi harga jual di Master Data → Barang, lalu muat ulang daftar barang.';
     let data;
     let items = new Map();
     let refreshingItems = false;
@@ -219,6 +232,8 @@ function renderPos(view) {
     let historyPages = 1;
     let historySize = pageSize.value;
     let bill;
+    let coaChannel;
+    let savingCoa = false;
     let saleStock;
     let saleStockKey = '';
     let saleStockRequest = 0;
@@ -289,7 +304,7 @@ function renderPos(view) {
 
     function populateItemOptions(control, selected = '') {
         control.replaceChildren(new Option('Pilih barang', ''));
-        items.forEach(item => control.add(new Option(item.sku + ' — ' + item.name, item.sku)));
+        items.forEach(item => control.add(new Option(item.name, item.sku)));
         control.value = items.has(selected) ? selected : '';
     }
 
@@ -323,7 +338,7 @@ function renderPos(view) {
             const cost = (quantity * scaled(item?.unit_cost, 2) + 500n) / 1000n;
             row.querySelector('[data-unit]').textContent = item?.unit || '—';
             row.querySelector('[data-price]').textContent = item ? money(scaled(item.sale_price, 2)) : '—';
-            row.querySelector('[data-cost]').textContent = item ? money(scaled(item.unit_cost, 2)) : '—';
+            row.querySelector('[data-cost]').textContent = item?.unit_cost == null ? '—' : money(scaled(item.unit_cost, 2));
             row.querySelector('[data-subtotal]').textContent = item ? money(subtotal) : '—';
             dpp += subtotal;
             hpp += cost;
@@ -585,14 +600,73 @@ function renderPos(view) {
         });
         return button;
     }
+
+    function openCoaEditor(sale, id) {
+        select('[data-coa-document]').textContent = sale.document_number + ' · ' + sale.customer_name;
+        const status = coaLoading.querySelector('[role="status"]');
+        status.textContent = 'Memuat daftar akun…';
+        coaLoading.hidden = false;
+        const frame = document.createElement('iframe');
+        frame.title = 'Grid akun jurnal penjualan';
+        frame.className = 'pos-coa-dialog-frame';
+        frame.setAttribute('sandbox', 'allow-scripts');
+        frame.hidden = true;
+        const lastLine = sale.journal.at(-1)?.line_number || '';
+        const channel = new MessageChannel();
+        coaChannel = channel.port1;
+        frame.addEventListener('load', () => {
+            frame.contentWindow.postMessage({type: 'pos-coa-grid', journal: sale.journal, accounts: data.coa_accounts},
+                '*', [channel.port2]);
+        }, {once: true});
+        channel.port1.onmessage = async event => {
+            if (!coaDialog.open || !page.isConnected) return;
+            const message = event.data;
+            if (message.type === 'ready') {
+                coaLoading.hidden = true;
+                frame.hidden = false;
+                channel.port1.postMessage({type: 'resize'});
+            } else if (message.type === 'load-error') {
+                status.textContent = 'Grid COA gagal dimuat. Tutup dialog dan coba kembali.';
+            } else if (message.type === 'close' && !savingCoa) {
+                coaDialog.close();
+            } else if (message.type === 'save' && !savingCoa) {
+                savingCoa = true;
+                const values = new FormData();
+                values.set('action', 'edit_coa');
+                values.set('id', id);
+                values.set('last_line', lastLine);
+                values.set('changes', JSON.stringify(message.changes));
+                values.set('additions', JSON.stringify(message.additions));
+                values.set('deletions', JSON.stringify(message.deletions));
+                values.set('csrf', document.querySelector('.account input[name="csrf"]').value);
+                try {
+                    const result = await request('', values);
+                    coaDialog.close();
+                    await load(result.message, historyRange, true, historyPage);
+                } catch (failure) {
+                    channel.port1.postMessage({type: 'save-error', message: failure.message});
+                } finally {
+                    savingCoa = false;
+                }
+            }
+        };
+        frame.src = 'pos-coa-grid.php';
+        coaFrame.replaceChildren(frame);
+        coaDialog.showModal();
+    }
+
     function renderSales(records) {
         const sales = select('[data-sales]');
         sales.replaceChildren();
         records.forEach((sale, index) => {
             const row = sales.insertRow();
             row.classList.toggle('k-alt', index % 2 === 1);
-            row.insertCell().append(recordButton(sale, 'Lihat', detail),
+            const actions = row.insertCell();
+            actions.append(recordButton(sale, 'Lihat', detail),
                 journalPreviewButton('pos', sale.document_number, [sale.journal_id, sale.collection_journal_id]));
+            if (data.coa_accounts?.length && sale.journal_id) {
+                actions.append(recordButton(sale, 'Edit COA', record => openCoaEditor(record, sale.id)));
+            }
             const dpp = scaled(sale.dpp, 2);
             const tax = scaled(sale.ppn, 2);
             const account = [sale.debit_account_code, sale.debit_account_name].filter(Boolean).join(' — ');
@@ -694,6 +768,12 @@ function renderPos(view) {
     billFields.fee.addEventListener('input', event => {
         formatIdrInput(event, 18);
         updateBillNet();
+    });
+    coaClose.addEventListener('click', () => coaDialog.close());
+    coaDialog.addEventListener('cancel', event => { if (savingCoa) event.preventDefault(); });
+    coaDialog.addEventListener('close', () => {
+        coaChannel?.close();
+        coaFrame.replaceChildren();
     });
     billClose.addEventListener('click', () => billDialog.close());
     billDialog.addEventListener('cancel', event => { if (billSave.disabled) event.preventDefault(); });

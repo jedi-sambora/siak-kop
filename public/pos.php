@@ -25,12 +25,12 @@ try {
         json_reply(403, array('error' => 'Anda tidak memiliki akses ke Transaksi Toko.'));
     }
     $canSettle = isset($modules['settlement']) && module_allows($user, 'settlement', $modules);
-    $canManageStock = $user['role_code'] === 'ACCOUNTING';
+    $isAccounting = $user['role_code'] === 'ACCOUNTING';
     if ($method === 'POST') {
         if (!csrf_valid()) json_reply(403, array('error' => 'Sesi formulir kedaluwarsa. Muat ulang halaman.'));
         $action = $_POST['action'] ?? 'sale';
         if ($action === 'stock_opening' || $action === 'stock_closing') {
-            if (!$canManageStock) json_reply(403, array('error' => 'Saldo dan closing stok hanya tersedia untuk Accounting.'));
+            if (!$isAccounting) json_reply(403, array('error' => 'Saldo dan closing stok hanya tersedia untuk Accounting.'));
             $opening = $action === 'stock_opening';
             inventory_save_period($_POST, $user['id'], $opening);
             json_reply(201, array('message' => $opening ? 'Saldo awal stok tersimpan.' : 'Closing stok tersimpan sebagai saldo awal berikutnya.'));
@@ -39,6 +39,11 @@ try {
             $number = pos_close_bill($_POST, $user['id'], $canSettle);
             json_reply(201, array('message' => 'Dokumen ' . $number . ' tersimpan. Status tagihan diperbarui.'));
         }
+        if ($action === 'edit_coa') {
+            if (!$isAccounting) json_reply(403, array('error' => 'Hanya Accounting yang dapat mengubah akun jurnal penjualan.'));
+            $number = pos_update_coa($_POST, $user['id']);
+            json_reply(200, array('message' => 'COA penjualan ' . $number . ' diperbarui.'));
+        }
         if ($action !== 'sale') throw new InvalidArgumentException('Aksi POS tidak valid.');
         $number = pos_save(pos_validate($_POST), $user['id']);
         json_reply(201, array('message' => 'Penjualan ' . $number . ' tersimpan.', 'document_number' => $number));
@@ -46,7 +51,7 @@ try {
     session_write_close();
     if (($_GET['stock'] ?? '') === '1') {
         $stock = inventory_stock_view($_GET['unit'] ?? '', $_GET['date'] ?? date('Y-m-d'));
-        if ($canManageStock && ($_GET['manage'] ?? '') === '1') {
+        if ($isAccounting && ($_GET['manage'] ?? '') === '1') {
             $stock['items'] = query('SELECT sku, name, unit FROM items ORDER BY name, sku')->GetArray();
         }
         json_reply(200, $stock);
@@ -68,7 +73,7 @@ try {
             WHERE sale_id = ? ORDER BY line_number', array($id)) as $line) {
             $sale['lines'][] = $line;
         }
-        $sale['journal'] = po_journal_lines($sale['journal_id']);
+        $sale['journal'] = po_journal_lines($sale['journal_id'], true);
         $sale['bill_payment'] = pos_bill_payment($id);
         unset($sale['journal_id']);
         json_reply(200, $sale);
@@ -100,7 +105,8 @@ try {
         $customers[] = $row;
     }
     json_reply(200, $result + array('today' => $today, 'rate' => po_ppn_rate(), 'customers' => $customers, 'units' => business_unit_options(),
-        'bill_statuses' => pos_initial_bill_statuses(), 'can_settle' => $canSettle, 'can_manage_stock' => $canManageStock,
+        'bill_statuses' => pos_initial_bill_statuses(), 'can_settle' => $canSettle, 'can_manage_stock' => $isAccounting,
+        'coa_accounts' => $isAccounting ? query('SELECT code, name FROM coa_accounts ORDER BY code')->GetArray() : array(),
         'bill_accounts' => po_payment_accounts(), 'items' => pos_sale_items(),
         'qris_intermediary_accounts' => $canSettle ? qris_intermediary_accounts() : array()));
 } catch (InvalidArgumentException $error) {

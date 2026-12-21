@@ -221,6 +221,13 @@ button + .journal-preview-button { margin-inline-start: .35rem; }
     border-top: 1px solid var(--line);
     font-weight: 650;
 }
+.journal-detail-table thead th.coa-number { text-align: end; }
+.journal-detail-table tfoot :is(th, td) {
+    position: static;
+    background: #e5f3ef;
+    border-top: 1px solid var(--line);
+    font-weight: 650;
+}
 .trial-balance-grid table { min-width: 69rem; }
 .trial-balance-grid thead { position: sticky; top: 0; z-index: 2; }
 .trial-balance-grid tfoot { position: sticky; bottom: 0; z-index: 1; background: #e5f3ef; font-weight: 650; }
@@ -329,6 +336,17 @@ button + .journal-preview-button { margin-inline-start: .35rem; }
     text-align: end; white-space: nowrap; font-variant-numeric: tabular-nums;
 }
 .pos-bill-status button { display: block; margin-top: .3rem; white-space: nowrap; }
+.pos-coa-dialog-frame { display: block; width: 100%; height: clamp(19rem, 56vh, 32rem); border: 0; }
+.pos-coa-dialog-frame[hidden] { display: none; }
+.pos-coa-grid-page { background: var(--paper); }
+.pos-coa-grid-page .k-grid table { min-width: 31rem; }
+.pos-coa-grid-page .k-grid input, .pos-coa-grid-page .k-grid select { width: 100%; min-width: 0; }
+.pos-coa-grid-page .pos-coa-amount { text-align: end; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pos-coa-grid-page .pos-coa-amount input { text-align: end; }
+.pos-coa-grid-page .pos-coa-removed .pos-coa-amount { color: var(--muted); text-decoration: line-through; }
+.pos-coa-grid-page .coa-actions { margin-top: .55rem; }
+.pos-coa-grid-page [role="alert"] { color: #8b2c24; }
+.pos-coa-grid-page [role="alert"]:empty { display: none; }
 .po-grid .po-pager { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; }
 .po-pager label { margin-inline-start: auto; }
 .po-pager select { font: inherit; }

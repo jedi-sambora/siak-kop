@@ -18,10 +18,14 @@ function journalDetailSection(lines, showDocument) {
     section.innerHTML = `
         <h3${showDocument ? '' : ' hidden'}></h3><p data-description></p>
         <div class="coa-scroll" tabindex="0" role="region" aria-label="Rincian jurnal">
-            <table class="coa-table"><thead><tr><th scope="col">Unit</th><th scope="col">Akun</th>
-                <th scope="col">Debit (Rp)</th><th scope="col">Kredit (Rp)</th></tr></thead><tbody></tbody></table>
-        </div>
-        <p class="coa-feedback" data-totals></p>`;
+            <table class="coa-table journal-detail-table">
+                <thead><tr><th scope="col">Unit</th><th scope="col">Akun</th>
+                    <th scope="col" class="coa-number">Debit (Rp)</th><th scope="col" class="coa-number">Kredit (Rp)</th></tr></thead>
+                <tbody></tbody>
+                <tfoot><tr><th scope="row" colspan="2">Jumlah</th>
+                    <td class="coa-number" data-total-debit></td><td class="coa-number" data-total-credit></td></tr></tfoot>
+            </table>
+        </div>`;
     const journal = lines[0];
     section.querySelector('h3').textContent = journal.source_number;
     section.querySelector('[data-description]').textContent = journal.journal_date + ' · ' + journal.description;
@@ -42,7 +46,8 @@ function journalDetailSection(lines, showDocument) {
         debit += lineDebit;
         credit += lineCredit;
     }
-    section.querySelector('[data-totals]').textContent = 'Total debit Rp ' + journalRupiah(debit) + ' · Total kredit Rp ' + journalRupiah(credit);
+    section.querySelector('[data-total-debit]').textContent = journalRupiah(debit);
+    section.querySelector('[data-total-credit]').textContent = journalRupiah(credit);
     return section;
 }
 
