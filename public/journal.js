@@ -100,7 +100,7 @@ function journalPreviewButton(module, documentNumber, selection) {
     return button;
 }
 
-function renderJournal(view) {
+function renderJournal(view, initialFilters = new URLSearchParams()) {
     view.innerHTML = `
         <section class="module-panel" data-journal-module>
             <nav class="master-tabs" aria-label="Tampilan jurnal">
@@ -112,6 +112,7 @@ function renderJournal(view) {
                 ${kendoDateField('journal', 'date_to', 'Sampai tanggal')}
                 <label>Unit usaha<select name="unit"></select></label>
                 <label>Tipe jurnal<select name="source"></select></label>
+                <label>No. Bukti<input name="document" maxlength="32"></label>
                 <label>Akun COA<select name="account"></select></label>
                 <div class="coa-actions">
                     <button class="secondary" type="submit" disabled>Tampilkan</button>
@@ -328,6 +329,8 @@ function renderJournal(view) {
         root.querySelectorAll('[data-view]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.view === mode)));
         filters.elements.source.disabled = ledger;
         filters.elements.source.parentElement.hidden = ledger;
+        filters.elements.document.disabled = ledger;
+        filters.elements.document.parentElement.hidden = ledger;
         filters.elements.account.options[0].textContent = ledger ? 'Pilih akun COA' : 'Semua akun';
         filters.elements.account.required = ledger;
         create.hidden = ledger || !metadata.can_post;
@@ -441,6 +444,7 @@ function renderJournal(view) {
             if (!root.isConnected) return;
             editor.close();
             const date = body.get('journal_date');
+            filters.elements.document.value = '';
             if (date < activeFilters.date_from || date > activeFilters.date_to) {
                 filters.elements.date_from.value = date;
                 filters.elements.date_to.value = date;
@@ -475,8 +479,10 @@ function renderJournal(view) {
             options(filters.elements.source, Object.entries(metadata.sources), 'Semua tipe');
             options(filters.elements.account, metadata.accounts.map(account => [account.code, account.code + ' · ' + account.name]), 'Semua akun');
             options(editorForm.elements.unit, units, 'Pilih unit');
-            filters.elements.date_from.value = metadata.defaults.date_from;
-            filters.elements.date_to.value = metadata.defaults.date_to;
+            filters.elements.date_from.value = initialFilters.get('date_from') || metadata.defaults.date_from;
+            filters.elements.date_to.value = initialFilters.get('date_to') || metadata.defaults.date_to;
+            filters.elements.source.value = initialFilters.get('source') || metadata.defaults.source;
+            filters.elements.document.value = initialFilters.get('document') || metadata.defaults.document;
             filters.querySelector('[type=submit]').disabled = false;
             applyFilters('journal');
         } catch (error) {

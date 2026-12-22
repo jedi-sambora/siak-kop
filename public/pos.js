@@ -8,7 +8,7 @@ function renderPos(view) {
                     ${kendoDateField('pos', 'date_to', 'Tanggal akhir')}
                     <button type="submit" class="secondary">Tampilkan</button>
                 </form>
-                <a class="secondary coa-download" data-export download hidden title="Unduh seluruh penjualan pada rentang tanggal yang ditampilkan">Simpan ke Excel</a>
+                <a class="secondary coa-download" data-export download hidden title="Unduh riwayat, rincian barang, dan jurnal penjualan pada rentang tanggal yang dipilih">Simpan ke Excel</a>
                 <button type="button" class="secondary" data-manage-stock hidden>Saldo &amp; Closing Stok</button>
                 <button type="button" class="secondary" data-sync-amounts hidden>Sinkronkan HPP &amp; PPN</button>
                 <button type="button" class="primary" data-new-sale disabled>Penjualan baru</button>
@@ -757,6 +757,15 @@ function renderPos(view) {
             const actions = row.insertCell();
             actions.append(recordButton(sale, 'Lihat', detail),
                 journalPreviewButton('pos', sale.document_number, [sale.journal_id, sale.collection_journal_id]));
+            if (data.can_open_journal && sale.journal_id) {
+                const link = document.createElement('a');
+                link.className = 'secondary coa-download';
+                link.textContent = 'Jurnal Umum';
+                link.href = '#jurnal?' + new URLSearchParams({
+                    date_from: sale.sale_date, date_to: sale.sale_date, source: 'POS', document: sale.document_number
+                });
+                actions.append(' ', link);
+            }
             if (data.can_edit_sales && sale.journal_id) {
                 actions.append(' ', recordButton(sale, 'Edit', record => startSale({...record, id: sale.id})),
                     ' ', recordButton(sale, 'Hapus', record => deleteSale(record, sale.id)));

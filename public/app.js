@@ -45,7 +45,7 @@
 
     async function loadModule() {
         const request = ++routeRequest;
-        const route = location.hash.slice(1);
+        const [route, query] = location.hash.slice(1).split('?');
         const directReceipts = route === 'pembelian/penerimaan-tanpa-po';
         const key = directReceipts ? 'pembelian' : route;
         content.setAttribute('aria-busy', 'true');
@@ -90,7 +90,7 @@
             } else if (data.id === 'settlement') {
                 renderSettlement(body);
             } else if (data.id === 'jurnal') {
-                renderJournal(body);
+                renderJournal(body, new URLSearchParams(query));
             } else if (data.id === 'neraca-saldo') {
                 renderTrialBalance(body);
             } else if (data.id === 'laporan') {

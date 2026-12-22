@@ -39,7 +39,7 @@ function journal_filters($input, $year, $today)
     $first = sprintf('%04d-01-01', $year);
     $last = sprintf('%04d-12-31', $year);
     $end = max($first, min($today, $last));
-    $start = journal_text($input, 'date_from', substr($end, 0, 7) . '-01');
+    $start = journal_text($input, 'date_from', $first);
     $end = journal_text($input, 'date_to', $end);
     if (!po_valid_date($start) || !po_valid_date($end) || $start > $end) {
         throw new InvalidArgumentException('Masukkan rentang tanggal yang valid.');
@@ -57,7 +57,10 @@ function journal_filters($input, $year, $today)
     }
     $source = $view === 'journal' ? journal_text($input, 'source') : '';
     if ($source !== '' && strlen($source) > 24) throw new InvalidArgumentException('Tipe jurnal tidak valid.');
-    return array('view' => $view, 'date_from' => $start, 'date_to' => $end, 'unit' => $unit, 'account' => $account, 'source' => $source);
+    $document = $view === 'journal' ? journal_text($input, 'document') : '';
+    if (strlen($document) > 32) throw new InvalidArgumentException('Nomor bukti maksimal 32 karakter.');
+    return array('view' => $view, 'date_from' => $start, 'date_to' => $end, 'unit' => $unit, 'account' => $account,
+        'source' => $source, 'document' => $document);
 }
 
 function journal_offset($page)
@@ -75,8 +78,8 @@ function journal_row_scope($filters)
 {
     $sql = ' FROM journal_postings p WHERE p.journal_date BETWEEN ? AND ?';
     $parameters = array($filters['date_from'], $filters['date_to']);
-    foreach (array('unit' => 'unit_code', 'account' => 'account_code', 'source' => 'source_type') as $key => $column) {
-        if ($filters[$key] === '') continue;
+    foreach (array('unit' => 'unit_code', 'account' => 'account_code', 'source' => 'source_type', 'document' => 'source_number') as $key => $column) {
+        if (($filters[$key] ?? '') === '') continue;
         $sql .= ' AND p.' . $column . ' = ?';
         $parameters[] = $filters[$key];
     }

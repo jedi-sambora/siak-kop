@@ -36,4 +36,8 @@ jika tidak bernpwp   maka ppn nya masuk ke coa hutang PPN di gunggung
  3. utk transaksi imbal2 karena itu masuk ke kategori jasa (jasa angkutan) maka ada tambahan COA Pajak Dibayar Dimuka PPh 23 di sisi debit (nilainya 2% dari nilai DPP)
     ini di tambahkan manual di kolom aksi
 
-    
+    22 desember
+
+1. save to excel transaksi penjualan detail termasuk jurnal nya
+2. transaksi penjualan belum masuk jurnal umum dan Gl
+3. hapus semua transaksi beserta jurnal nya kecuali transaksi penjualan

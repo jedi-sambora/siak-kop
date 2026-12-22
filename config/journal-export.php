@@ -21,6 +21,7 @@ function journal_export_sheet($filters)
     if (!$ledger) {
         $source = $filters['source'];
         $criteria[] = array('Tipe jurnal', $source === '' ? 'Semua tipe' : ($labels[$source] ?? $source));
+        if (!empty($filters['document'])) $criteria[] = array('No. Bukti', $filters['document']);
     }
     $criteria[] = array('Akun COA', $account !== '' ? $account : 'Semua akun');
     $headerRow = count($criteria) + 3;
