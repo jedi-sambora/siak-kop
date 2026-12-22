@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/pos.php';
 
 function item_validate($input)
 {
@@ -23,15 +24,21 @@ function item_validate($input)
             || ($field === 'sale_price' && (float) $value <= 0)))) {
             throw new InvalidArgumentException($label . ' tidak valid. Gunakan maksimal sembilan digit dan dua desimal. Harga jual harus lebih dari nol.');
         }
-        $row[$field] = $value === '' ? null : $value;
+        $row[$field] = $value === '' ? null : ($field === 'unit_cost' ? pos_whole_hpp($value) : $value);
     }
     $row['active'] = (int) $row['active'];
     return $row;
 }
 
-function item_save($row, $revision, $userId)
+function item_save($row, $revision, $userId, $updateSales = false)
 {
-    db_transaction(function () use ($row, $revision, $userId) {
+    $affected = 0;
+    db_transaction(function () use ($row, $revision, $userId, $updateSales, &$affected) {
+        if ($updateSales) {
+            require_once __DIR__ . '/pos-hpp.php';
+            // Lock in the same order as POS stock transfers before locking the item.
+            query('SELECT code FROM business_units ORDER BY code FOR UPDATE');
+        }
         $unit = query('SELECT code FROM item_units WHERE code = ?', array($row['unit']))->fields;
         if (!$unit) {
             throw new InvalidArgumentException('Pilih kode satuan yang terdaftar di Master Satuan.');
@@ -50,7 +57,37 @@ function item_save($row, $revision, $userId)
         } else {
             query('INSERT INTO items (name, unit, active, sale_price, unit_cost, sku) VALUES (?, ?, ?, ?, ?, ?)', $values);
         }
+        if ($updateSales && $existing && array_key_exists('unit_cost', $row)) {
+            $affected = pos_apply_master_hpp($row['sku'], $row['unit_cost'], $userId);
+        }
         audit($userId, $existing ? 'ITEM_UPDATE' : 'ITEM_CREATE', $row['sku']);
+    });
+    return $affected;
+}
+
+function item_unused_condition()
+{
+    return 'NOT EXISTS (SELECT 1 FROM purchase_order_lines WHERE sku = i.sku)
+        AND NOT EXISTS (SELECT 1 FROM pos_sale_lines WHERE sku = i.sku)
+        AND NOT EXISTS (SELECT 1 FROM inventory_movements WHERE sku = i.sku)
+        AND NOT EXISTS (SELECT 1 FROM inventory_stock_balances WHERE sku = i.sku)';
+}
+
+function item_delete($sku, $revision, $userId)
+{
+    if (!is_string($sku) || !preg_match('/\A[A-Z0-9][A-Z0-9._-]{0,39}\z/', $sku) || $revision === '') {
+        throw new InvalidArgumentException('SKU dan versi barang wajib diisi.');
+    }
+    db_transaction(function () use ($sku, $revision, $userId) {
+        $item = query('SELECT revision FROM items WHERE sku = ? FOR UPDATE', array($sku))->fields;
+        if (!$item || (string) $item['revision'] !== $revision) {
+            throw new DomainException('Data barang telah berubah. Muat ulang sebelum menghapus.');
+        }
+        if (!query('SELECT i.sku FROM items i WHERE i.sku = ? AND ' . item_unused_condition(), array($sku))->fields) {
+            throw new DomainException('Barang sudah dipakai dalam transaksi atau saldo stok.');
+        }
+        query('DELETE FROM items WHERE sku = ?', array($sku));
+        audit($userId, 'ITEM_DELETE', $sku);
     });
 }
 

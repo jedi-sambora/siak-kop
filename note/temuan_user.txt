@@ -35,3 +35,5 @@ jika tidak bernpwp   maka ppn nya masuk ke coa hutang PPN di gunggung
 [14:13, 12/21/2026] Dom Delonica: maka COA debitnya bukan ke Kas Toko tp ke coa Piutang Usaha
  3. utk transaksi imbal2 karena itu masuk ke kategori jasa (jasa angkutan) maka ada tambahan COA Pajak Dibayar Dimuka PPh 23 di sisi debit (nilainya 2% dari nilai DPP)
     ini di tambahkan manual di kolom aksi
+
+    

@@ -4,7 +4,9 @@ require dirname(__DIR__) . '/config/coa.php';
 require dirname(__DIR__) . '/config/purchase-orders.php';
 require dirname(__DIR__) . '/config/goods-receipts.php';
 require dirname(__DIR__) . '/config/pos.php';
-require dirname(__DIR__) . '/config/pos-bills.php';
+require_once dirname(__DIR__) . '/config/pos-bills.php';
+require dirname(__DIR__) . '/config/pos-maintenance.php';
+require dirname(__DIR__) . '/config/pos-amounts.php';
 
 // ADOdb can print diagnostics for failed statement preparation.
 $ADODB_OUTP = static function ($message) {
@@ -44,13 +46,46 @@ try {
             $number = pos_update_coa($_POST, $user['id']);
             json_reply(200, array('message' => 'COA penjualan ' . $number . ' diperbarui.'));
         }
+        if ($action === 'round_ppn') {
+            if (!$isAccounting) json_reply(403, array('error' => 'Hanya Accounting yang dapat memperbarui PPN penjualan.'));
+            $affected = pos_round_posted_ppn($_POST, $user['id']);
+            $message = $affected ? 'PPN dan bruto diperbarui pada ' . $affected . ' penjualan.' : 'Semua PPN penjualan sudah bulat.';
+            json_reply(200, array('message' => $message));
+        }
+        if ($action === 'sync_sale_amounts') {
+            if (!$isAccounting) json_reply(403, array('error' => 'Hanya Accounting yang dapat menyinkronkan HPP dan PPN penjualan.'));
+            $impact = pos_sync_sales_amounts($_POST, $user['id']);
+            $message = $impact['sales'] ? 'HPP dan PPN disinkronkan pada ' . $impact['sales'] . ' penjualan.'
+                : 'Seluruh penjualan sudah memakai HPP dan PPN yang sesuai.';
+            json_reply(200, array('message' => $message));
+        }
+        if ($action === 'edit_sale' || $action === 'delete_sale') {
+            if (!$isAccounting) json_reply(403, array('error' => 'Hanya Accounting yang dapat mengubah atau menghapus penjualan.'));
+            $deleting = $action === 'delete_sale';
+            $number = $deleting ? pos_delete_sale($_POST, $user['id']) : pos_update_sale($_POST, $user['id']);
+            json_reply(200, array('message' => 'Penjualan ' . $number . ($deleting ? ' dihapus.' : ' diperbarui.')));
+        }
         if ($action !== 'sale') throw new InvalidArgumentException('Aksi POS tidak valid.');
         $number = pos_save(pos_validate($_POST), $user['id']);
         json_reply(201, array('message' => 'Penjualan ' . $number . ' tersimpan.', 'document_number' => $number));
     }
     session_write_close();
+    if (($_GET['sync_sale_amounts'] ?? '') === '1') {
+        if (!$isAccounting) json_reply(403, array('error' => 'Hanya Accounting yang dapat menyinkronkan HPP dan PPN penjualan.'));
+        json_reply(200, pos_sales_amount_impact(pos_sales_amount_changes()));
+    }
+    if (($_GET['round_ppn'] ?? '') === '1') {
+        if (!$isAccounting) json_reply(403, array('error' => 'Hanya Accounting yang dapat memperbarui PPN penjualan.'));
+        json_reply(200, pos_ppn_rounding_impact());
+    }
     if (($_GET['stock'] ?? '') === '1') {
-        $stock = inventory_stock_view($_GET['unit'] ?? '', $_GET['date'] ?? date('Y-m-d'));
+        $excludedSale = null;
+        if ($isAccounting && isset($_GET['exclude_sale'])) {
+            $excludedSale = query('SELECT document_number FROM pos_sales WHERE id = ?',
+                array(pos_sale_id(array('id' => $_GET['exclude_sale']))))->fields['document_number'] ?? null;
+        }
+        $stock = inventory_stock_view($_GET['unit'] ?? '', $_GET['date'] ?? date('Y-m-d'), $excludedSale,
+            ($_GET['posting'] ?? '') === '1');
         if ($isAccounting && ($_GET['manage'] ?? '') === '1') {
             $stock['items'] = query('SELECT sku, name, unit FROM items ORDER BY name, sku')->GetArray();
         }
@@ -58,23 +93,12 @@ try {
     }
     if (($_GET['items_only'] ?? '') === '1') json_reply(200, array('items' => pos_sale_items()));
     if (isset($_GET['id'])) {
-        $id = $_GET['id'];
-        if (!is_string($id) || !preg_match('/\A[1-9][0-9]{0,18}\z/', $id)) {
-            throw new InvalidArgumentException('Nomor internal penjualan tidak valid.');
-        }
-        $sale = query('SELECT s.document_number, s.sale_date, s.customer_name, s.sale_type, s.payment_method, s.transaction_description,
-            s.dpp, s.ppn, s.hpp, s.journal_id, u.name AS unit_name, r.due_date, r.open_amount, q.status AS qris_status, q.amount AS qris_amount
-            FROM pos_sales s LEFT JOIN pos_receivables r ON r.sale_id = s.id LEFT JOIN pos_qris_queue q ON q.sale_id = s.id
-            LEFT JOIN journal_entries e ON e.id = s.journal_id LEFT JOIN business_units u ON u.code = e.business_unit_code
-            WHERE s.id = ?', array($id))->fields;
+        $id = pos_sale_id($_GET);
+        $sale = null;
+        db_transaction(function () use ($id, &$sale) {
+            $sale = pos_sale_record($id);
+        });
         if (!$sale) json_reply(404, array('error' => 'Penjualan tidak ditemukan.'));
-        $sale['lines'] = array();
-        foreach (query('SELECT sku, item_name, unit_code, quantity, unit_price, line_total, unit_cost, cost_total FROM pos_sale_lines
-            WHERE sale_id = ? ORDER BY line_number', array($id)) as $line) {
-            $sale['lines'][] = $line;
-        }
-        $sale['journal'] = po_journal_lines($sale['journal_id'], true);
-        $sale['bill_payment'] = pos_bill_payment($id);
         unset($sale['journal_id']);
         json_reply(200, $sale);
     }
@@ -106,6 +130,7 @@ try {
     }
     json_reply(200, $result + array('today' => $today, 'rate' => po_ppn_rate(), 'customers' => $customers, 'units' => business_unit_options(),
         'bill_statuses' => pos_initial_bill_statuses(), 'can_settle' => $canSettle, 'can_manage_stock' => $isAccounting,
+        'can_edit_sales' => $isAccounting,
         'coa_accounts' => $isAccounting ? query('SELECT code, name FROM coa_accounts ORDER BY code')->GetArray() : array(),
         'bill_accounts' => po_payment_accounts(), 'items' => pos_sale_items(),
         'qris_intermediary_accounts' => $canSettle ? qris_intermediary_accounts() : array()));

@@ -20,6 +20,7 @@
         const close = form.querySelector('[data-coa-close]');
         const save = form.querySelector('[data-coa-save]');
         const error = form.querySelector('[role="alert"]');
+        const number = new Intl.NumberFormat('id-ID');
         const rupiah = new Intl.NumberFormat('id-ID', {style: 'currency', currency: 'IDR', maximumFractionDigits: 0});
         const placeholder = () => '';
         let saving = false;
@@ -29,13 +30,18 @@
             return BigInt(whole + fraction.padEnd(2, '0'));
         }
 
-        function money(total) {
+        function formatAmount(total, formatter = number) {
             const fraction = total % 100n;
-            return rupiah.format(total / 100n) + (fraction ? ',' + String(fraction).padStart(2, '0') : '');
+            return formatter.format(total / 100n) + (fraction ? ',' + String(fraction).padStart(2, '0') : '');
         }
 
         function amount(row, side) {
-            return row.lineNumber ? row[side] : parseIdrInput(row[side], 18);
+            return parseIdrInput(row[side], 18) || '0';
+        }
+
+        function edited(row) {
+            return row.account !== row.original || cents(amount(row, 'debit')) !== cents(row.originalDebit)
+                || cents(amount(row, 'credit')) !== cents(row.originalCredit);
         }
 
         function updateTotals(grid) {
@@ -52,11 +58,11 @@
                 debit += cents(amount(row, 'debit'));
                 credit += cents(amount(row, 'credit'));
                 if (!row.lineNumber) additions++;
-                else if (row.account !== row.original) edits++;
+                else if (edited(row)) edits++;
             }
             const footer = grid.wrapper[0].querySelector('.k-grid-footer');
-            footer.querySelector('[data-total-debit]').textContent = money(debit);
-            footer.querySelector('[data-total-credit]').textContent = money(credit);
+            footer.querySelector('[data-total-debit]').textContent = formatAmount(debit, rupiah);
+            footer.querySelector('[data-total-credit]').textContent = formatAmount(credit, rupiah);
             save.disabled = saving || edits + additions + deletions === 0;
             add.disabled = saving || edits + additions + deletions >= 100;
         }
@@ -79,14 +85,11 @@
                 });
                 cells[0].replaceChildren(select);
                 for (const [index, side, label] of [[1, 'debit', 'Debit'], [2, 'credit', 'Kredit']]) {
-                    if (row.lineNumber) {
-                        cells[index].textContent = money(cents(row[side]));
-                        continue;
-                    }
                     const input = document.createElement('input');
                     input.inputMode = 'decimal';
                     input.value = row[side];
-                    input.setAttribute('aria-label', label + ' tambahan (Rp)');
+                    input.disabled = Boolean(row.removed);
+                    input.setAttribute('aria-label', label + ' baris COA ' + (row.lineNumber || 'baru') + ' (Rp)');
                     const checkAmount = () => input.setCustomValidity(!input.value || parseIdrInput(input.value, 18)
                         ? '' : 'Gunakan format nominal seperti 12.500,50.');
                     input.addEventListener('input', event => {
@@ -98,7 +101,6 @@
                     checkAmount();
                     cells[index].replaceChildren(input);
                 }
-                if (row.lineNumber && !row.manualAddition) return;
                 const remove = document.createElement('button');
                 remove.type = 'button';
                 remove.className = 'secondary';
@@ -115,7 +117,7 @@
                         return;
                     }
                     row.removed = !row.removed;
-                    select.disabled = row.removed;
+                    this.querySelectorAll('select, input').forEach(field => { field.disabled = row.removed; });
                     this.classList.toggle('pos-coa-removed', row.removed);
                     updateRemoveButton();
                     updateTotals(grid);
@@ -132,7 +134,9 @@
             dataSource: {
                 data: journal.map(line => ({
                     lineNumber: Number(line.line_number), account: line.account_code, original: line.account_code,
-                    debit: line.debit, credit: line.credit, manualAddition: Number(line.is_manual_addition) === 1,
+                    debit: formatAmount(cents(line.debit)),
+                    credit: formatAmount(cents(line.credit)),
+                    originalDebit: line.debit, originalCredit: line.credit,
                 })),
             },
             columns: [
@@ -172,7 +176,7 @@
         function setBusy(busy) {
             saving = busy;
             form.querySelectorAll('select, input, button').forEach(field => {
-                field.disabled = busy || (field.matches('select') && field.closest('tr').classList.contains('pos-coa-removed'));
+                field.disabled = busy || (field.matches('select, input') && field.closest('tr').classList.contains('pos-coa-removed'));
             });
             updateTotals(grid);
         }
@@ -186,27 +190,22 @@
             }
             const rows = Array.from(grid.dataSource.data());
             const active = rows.filter(row => !row.removed);
-            const changes = active.filter(row => row.lineNumber && row.account !== row.original).map(row => ({
-                line_number: row.lineNumber, from: row.original, to: row.account,
-            }));
-            const additions = active.filter(row => !row.lineNumber).map(row => ({
-                account: row.account, debit: amount(row, 'debit') || '0', credit: amount(row, 'credit') || '0',
-            }));
-            const deletions = rows.filter(row => row.removed).map(row => ({
-                line_number: row.lineNumber, account: row.original, debit: row.debit, credit: row.credit,
+            const changes = rows.filter(row => !row.lineNumber || row.removed || edited(row)).length;
+            const lines = active.map(row => ({
+                line_number: row.lineNumber || 0, account: row.account, debit: amount(row, 'debit'), credit: amount(row, 'credit'),
             }));
             if (active.length < 2) {
                 error.textContent = 'Jurnal penjualan harus memiliki minimal dua baris.';
-            } else if (additions.some(row => (cents(row.debit) > 0n) === (cents(row.credit) > 0n))) {
-                error.textContent = 'Isi salah satu nominal debit atau kredit pada setiap baris baru.';
-            } else if (active.reduce((sum, row) => sum + cents(amount(row, 'debit')) - cents(amount(row, 'credit')), 0n) !== 0n) {
+            } else if (lines.some(row => (cents(row.debit) > 0n) === (cents(row.credit) > 0n))) {
+                error.textContent = 'Isi salah satu nominal debit atau kredit pada setiap baris.';
+            } else if (lines.reduce((sum, row) => sum + cents(row.debit) - cents(row.credit), 0n) !== 0n) {
                 error.textContent = 'Total debit jurnal harus sama dengan total kredit.';
-            } else if (changes.length + additions.length + deletions.length > 100) {
+            } else if (changes > 100) {
                 error.textContent = 'Maksimal 100 perubahan per penyimpanan.';
             } else {
                 error.textContent = '';
                 setBusy(true);
-                port.postMessage({type: 'save', changes, additions, deletions});
+                port.postMessage({type: 'save', lines});
             }
             resizeGrid();
         });

@@ -23,6 +23,8 @@ function renderItems(view) {
             <h2 id="item-editor-title"></h2>
             <form>
                 <div class="coa-form"></div>
+                <p data-hpp-option hidden><label><input type="checkbox" name="update_sales_hpp" value="1">
+                    Terapkan juga ke HPP penjualan tahun buku aktif</label></p>
                 <p role="alert"></p>
                 <div class="coa-actions">
                     <button type="button" class="secondary">Batal</button><button type="submit" class="primary">Simpan</button>
@@ -49,6 +51,7 @@ function renderItems(view) {
     const error = select('[role="alert"]');
     const priceFields = ['sale_price', 'unit_cost'];
     const priceFormat = new Intl.NumberFormat('id-ID', {maximumFractionDigits: 2});
+    const hppFormat = new Intl.NumberFormat('id-ID', {maximumFractionDigits: 0});
     let data;
     let editing;
     let unitMode = false;
@@ -64,6 +67,10 @@ function renderItems(view) {
     function open(item) {
         editing = item;
         error.textContent = '';
+        const updateSales = !unitMode && Boolean(item) && data.can_update_sales_hpp;
+        select('[data-hpp-option]').hidden = !updateSales;
+        fields.update_sales_hpp.disabled = !updateSales;
+        fields.update_sales_hpp.checked = false;
         select('.coa-form').innerHTML = unitMode ? `
             <label>Kode satuan<input name="code" maxlength="32" required></label>
             <label>Nama satuan<input name="name" maxlength="80" required></label>` : `
@@ -79,7 +86,7 @@ function renderItems(view) {
         if (item) keys.forEach(key => { fields[key].value = item[key]; });
         if (!unitMode) priceFields.forEach(key => {
             const input = fields[key];
-            input.value = item?.[key] == null ? '' : priceFormat.format(item[key]);
+            input.value = item?.[key] == null ? '' : (key === 'unit_cost' ? hppFormat : priceFormat).format(item[key]);
             input.addEventListener('input', event => formatIdrInput(event, 9));
         });
         select('#item-editor-title').textContent = (item ? 'Edit ' : 'Tambah ') + (unitMode ? 'satuan' : 'barang');
@@ -107,7 +114,7 @@ function renderItems(view) {
             const row = body.insertRow();
             const values = unitMode ? [item.code, item.name] :
                 [item.sku, item.name, item.unit + ' — ' + item.unit_name,
-                    ...priceFields.map(key => item[key] == null ? '—' : priceFormat.format(item[key])), Number(item.active) ? 'Aktif' : 'Nonaktif'];
+                    ...priceFields.map(key => item[key] == null ? '—' : (key === 'unit_cost' ? hppFormat : priceFormat).format(item[key])), Number(item.active) ? 'Aktif' : 'Nonaktif'];
             values.forEach(value => { row.insertCell().textContent = value; });
             const edit = document.createElement('button');
             edit.type = 'button';
@@ -115,7 +122,31 @@ function renderItems(view) {
             edit.textContent = 'Edit';
             edit.setAttribute('aria-label', 'Edit ' + noun + ' ' + (unitMode ? item.code : item.sku));
             edit.addEventListener('click', () => open(item));
-            row.insertCell().append(edit);
+            const actions = row.insertCell();
+            actions.append(edit);
+            if (!unitMode && Number(item.can_delete)) {
+                const remove = document.createElement('button');
+                remove.type = 'button';
+                remove.className = 'secondary';
+                remove.textContent = 'Hapus';
+                remove.setAttribute('aria-label', 'Hapus barang ' + item.sku);
+                remove.addEventListener('click', async () => {
+                    if (!window.confirm('Hapus barang ' + item.sku + ' — ' + item.name + '?')) return;
+                    remove.disabled = edit.disabled = true;
+                    const values = new FormData();
+                    values.set('action', 'delete');
+                    values.set('sku', item.sku);
+                    values.set('revision', String(item.revision));
+                    values.set('csrf', document.querySelector('.account input[name="csrf"]').value);
+                    try {
+                        const result = await request(values);
+                        await load(result.message);
+                    } catch (failure) {
+                        await load(failure.message);
+                    }
+                });
+                actions.append(' ', remove);
+            }
         });
         const count = visible.length ? visible.length + ' dari ' + rows.length + ' ' + noun :
             (rows.length ? 'Tidak ada ' + noun + ' yang cocok.' : 'Belum ada ' + noun + '.');

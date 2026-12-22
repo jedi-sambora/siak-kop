@@ -27,6 +27,49 @@ function inventory_posting_period($unit, $date, $requireOpening = false)
     return $period;
 }
 
+function inventory_pos_base($unit, $date)
+{
+    return query('SELECT CAST(id AS CHAR) AS id, closed_through, kind FROM inventory_stock_periods
+        WHERE business_unit_code = ? AND closed_through < ? ORDER BY closed_through DESC LIMIT 1',
+        array($unit, $date))->fields ?: null;
+}
+
+function inventory_pos_posting_period($unit, $date)
+{
+    $period = inventory_pos_base($unit, $date);
+    if (!$period && !inventory_latest_period($unit)) {
+        throw new DomainException('Saldo awal stok unit ' . $unit . ' belum diisi.');
+    }
+    // Sales entered before the first stock period belong to the history before the opening count.
+    return $period;
+}
+
+function inventory_refresh_pos_closings($unit, $date)
+{
+    $previous = inventory_pos_base($unit, $date);
+    if (!$previous) return;
+    $periods = query("SELECT CAST(id AS CHAR) AS id, closed_through, kind FROM inventory_stock_periods
+        WHERE business_unit_code = ? AND kind = 'CLOSING' AND closed_through >= ? ORDER BY closed_through",
+        array($unit, $date))->GetArray();
+    foreach ($periods as $period) {
+        $rows = inventory_balance_rows($unit, $previous, $period['closed_through']);
+        query('DELETE FROM inventory_stock_balances WHERE period_id = ?', array($period['id']));
+        inventory_write_period_balances($period['id'], $rows);
+        $previous = $period;
+    }
+}
+
+function inventory_write_period_balances($id, $rows)
+{
+    foreach ($rows as $row) {
+        $quantity = inventory_quantity_milli($row['quantity']);
+        if ($quantity < 0) throw new DomainException('Stok ' . $row['sku'] . ' negatif pada tanggal closing.');
+        if ($quantity === 0) continue;
+        query('INSERT INTO inventory_stock_balances (period_id, sku, unit_code, quantity) VALUES (?, ?, ?, ?)',
+            array($id, $row['sku'], $row['unit_code'], $row['quantity']));
+    }
+}
+
 function inventory_quantity_milli($value)
 {
     $negative = $value[0] === '-';
@@ -35,15 +78,20 @@ function inventory_quantity_milli($value)
     return $negative ? -$milli : $milli;
 }
 
-function inventory_balance_rows($unit, $period, $date)
+function inventory_balance_rows($unit, $period, $date, $excludePos = null)
 {
+    $params = array($period['id'] ?? '0', $unit, $period['closed_through'] ?? '1000-01-01', $date);
+    $exclude = '';
+    if ($excludePos !== null) {
+        $exclude = " AND NOT (source_type = 'POS' AND source_number = ?)";
+        $params[] = $excludePos;
+    }
     return query('SELECT sku, unit_code, SUM(quantity) AS quantity FROM (
         SELECT sku, unit_code, quantity FROM inventory_stock_balances WHERE period_id = ?
         UNION ALL
         SELECT sku, unit_code, quantity FROM inventory_movements WHERE business_unit_code = ?
-            AND movement_date > ? AND movement_date <= ?
-        ) AS stock GROUP BY sku, unit_code',
-        array($period['id'] ?? '0', $unit, $period['closed_through'] ?? '1000-01-01', $date))->GetArray();
+            AND movement_date > ? AND movement_date <= ?' . $exclude . '
+        ) AS stock GROUP BY sku, unit_code', $params)->GetArray();
 }
 
 function inventory_require_quantity($unit, $period, $date, $sku, $uom, $quantity)
@@ -66,16 +114,30 @@ function inventory_require_quantity($unit, $period, $date, $sku, $uom, $quantity
     }
 }
 
-function inventory_stock_view($unit, $date)
+function inventory_stock_view($unit, $date, $excludePos = null, $posting = false)
 {
     if (!is_string($unit) || !in_array($unit, business_units(), true) || !is_string($date) || !po_valid_date($date) || $date > date('Y-m-d')) {
         throw new InvalidArgumentException('Pilih unit usaha dan tanggal stok yang valid.');
     }
     $result = null;
-    db_transaction(function () use ($unit, $date, &$result) {
-        $period = inventory_latest_period($unit);
+    db_transaction(function () use ($unit, $date, $excludePos, $posting, &$result) {
+        $latest = inventory_latest_period($unit);
+        $period = $latest;
+        if ($posting) {
+            $base = inventory_pos_base($unit, $date);
+            if ($base && $excludePos !== null) {
+                $movement = query("SELECT MIN(movement_date) AS movement_date FROM inventory_movements
+                    WHERE source_type = 'POS' AND source_number = ? AND business_unit_code = ?",
+                    array($excludePos, $unit))->fields['movement_date'];
+                if ($movement && $movement <= $base['closed_through']) {
+                    $base = inventory_pos_base($unit, $movement) ?: $base;
+                }
+            }
+            $period = $base;
+        }
         $available = $period && $date >= $period['closed_through'];
-        $result = array('period' => $period, 'rows' => $available ? inventory_balance_rows($unit, $period, $date) : array());
+        $result = array('period' => $latest, 'available' => (bool) $available,
+            'rows' => $available ? inventory_balance_rows($unit, $period, $date, $excludePos) : array());
     });
     return $result;
 }
@@ -125,13 +187,7 @@ function inventory_save_period($input, $userId, $opening)
         query('INSERT INTO inventory_stock_periods (business_unit_code, closed_through, kind, recorded_by) VALUES (?, ?, ?, ?)',
             array($unit, $closedThrough, $opening ? 'OPENING' : 'CLOSING', $userId));
         $id = (string) db()->Insert_ID();
-        foreach ($rows as $row) {
-            $quantity = inventory_quantity_milli($row['quantity']);
-            if ($quantity < 0) throw new DomainException('Stok ' . $row['sku'] . ' negatif pada tanggal closing.');
-            if ($quantity === 0) continue;
-            query('INSERT INTO inventory_stock_balances (period_id, sku, unit_code, quantity) VALUES (?, ?, ?, ?)',
-                array($id, $row['sku'], $row['unit_code'], $row['quantity']));
-        }
+        inventory_write_period_balances($id, $rows);
         audit($userId, $opening ? 'STOCK_OPENING' : 'STOCK_CLOSING', $unit . ' ' . $closedThrough);
     });
 }

@@ -10,6 +10,7 @@ function renderPos(view) {
                 </form>
                 <a class="secondary coa-download" data-export download hidden title="Unduh seluruh penjualan pada rentang tanggal yang ditampilkan">Simpan ke Excel</a>
                 <button type="button" class="secondary" data-manage-stock hidden>Saldo &amp; Closing Stok</button>
+                <button type="button" class="secondary" data-sync-amounts hidden>Sinkronkan HPP &amp; PPN</button>
                 <button type="button" class="primary" data-new-sale disabled>Penjualan baru</button>
             </div>
             <p class="muted" role="status"></p>
@@ -49,6 +50,13 @@ function renderPos(view) {
                         <div><span>DPP</span><strong data-dpp></strong></div><div><span>PPN</span><strong data-tax></strong></div>
                         <div><span>Total bruto</span><strong data-total></strong></div>
                         <div><span>HPP</span><strong data-hpp></strong></div>
+                    </div>
+                    <div data-edit-options hidden>
+                        <p class="muted" data-edit-payment></p>
+                        <p data-remove-payment hidden><label><input type="checkbox" name="remove_payment" value="1">
+                            Batalkan pembayaran terkait dan buka kembali tagihan sesuai metode bayar</label></p>
+                        <p><label><input type="checkbox" name="reset_coa" value="1">
+                            Susun ulang jurnal dengan COA standar</label></p>
                     </div>
                     <p role="alert"></p>
                     <div class="coa-actions">
@@ -208,6 +216,7 @@ function renderPos(view) {
     const coaLoading = select('[data-coa-loading]');
     const coaClose = select('[data-coa-close]');
     const manageStock = select('[data-manage-stock]');
+    const syncAmounts = select('[data-sync-amounts]');
     const stockDialog = select('[data-stock-dialog]');
     const stockForm = stockDialog.querySelector('form');
     const stockFields = stockForm.elements;
@@ -224,6 +233,7 @@ function renderPos(view) {
     let items = new Map();
     let refreshingItems = false;
     let key;
+    let editingSale;
     let saving = false;
     let opening = false;
     let listRequest = 0;
@@ -235,6 +245,7 @@ function renderPos(view) {
     let coaChannel;
     let savingCoa = false;
     let saleStock;
+    let saleBeforeOpening = false;
     let saleStockKey = '';
     let saleStockRequest = 0;
     let stockRequest = 0;
@@ -252,6 +263,14 @@ function renderPos(view) {
         const fraction = cents % 100n;
         return rupiah.format(cents / 100n) + (fraction ? ',' + String(fraction).padStart(2, '0') : '');
     }
+    const wholeRupiah = cents => ((cents + 50n) / 100n) * 100n;
+    const lineHpp = (unitCost, quantity) => ((scaled(unitCost, 2) * quantity + 50000n) / 100000n) * 100n;
+
+    function editCost(row) {
+        const input = row.querySelector('[data-cost] input');
+        return input.value.trim() === input.dataset.initial ? null : parseIdrInput(input.value.trim(), 9);
+    }
+
     async function request(query = '', values) {
         const response = await fetch('pos.php' + query, values ? {method:'POST', body:values} : {cache:'no-store'});
         if (response.status === 401) location.replace('login.php');
@@ -266,7 +285,7 @@ function renderPos(view) {
     const stockItemKey = (sku, unit) => sku + '\0' + unit;
 
     function formatStockQuantity(value) {
-        const [whole, fraction = ''] = value.split('.');
+        const [whole, fraction = ''] = String(value).split('.');
         const decimals = fraction.replace(/0+$/, '');
         return whole.replace(/\B(?=(\d{3})+(?!\d))/g, '.') + (decimals ? ',' + decimals : '');
     }
@@ -280,16 +299,21 @@ function renderPos(view) {
         saleStockKey = currentKey;
         const token = ++saleStockRequest;
         saleStock = null;
+        saleBeforeOpening = false;
         stockReadiness.textContent = valid ? 'Memuat stok…' : 'Pilih unit usaha dan tanggal penjualan untuk melihat stok.';
         update();
         if (!valid) return;
         try {
-            const result = await request('?' + new URLSearchParams({stock: '1', unit, date}));
+            const params = new URLSearchParams({stock: '1', posting: '1', unit, date});
+            if (editingSale) params.set('exclude_sale', editingSale.id);
+            const result = await request('?' + params);
             if (token !== saleStockRequest || !page.isConnected) return;
             if (!result.period) {
-                stockReadiness.textContent = 'Saldo awal stok unit ini belum diisi oleh Accounting.';
-            } else if (date <= result.period.closed_through) {
-                stockReadiness.textContent = 'Tanggal penjualan harus setelah ' + result.period.closed_through + ' untuk unit ini.';
+                stockReadiness.textContent = editingSale ? 'Perubahan mutasi memerlukan saldo awal stok.'
+                    : 'Saldo awal stok unit ini belum diisi oleh Accounting.';
+            } else if (!result.available) {
+                saleBeforeOpening = true;
+                stockReadiness.textContent = 'Penjualan dicatat sebagai riwayat sebelum saldo awal stok.';
             } else {
                 saleStock = new Map(result.rows.map(row => [stockItemKey(row.sku, row.unit_code), row.quantity]));
                 stockReadiness.textContent = '';
@@ -302,14 +326,24 @@ function renderPos(view) {
         update();
     }
 
-    function populateItemOptions(control, selected = '') {
+    function populateItemOptions(control, selected = '', original = null) {
         control.replaceChildren(new Option('Pilih barang', ''));
-        items.forEach(item => control.add(new Option(item.name, item.sku)));
-        control.value = items.has(selected) ? selected : '';
+        if (original) control.add(new Option(original.item_name, original.sku));
+        items.forEach(item => {
+            if (item.sku !== original?.sku) control.add(new Option(item.name, item.sku));
+        });
+        control.value = selected;
     }
 
-    function addItem() {
+    function saleItem(row) {
+        const sku = row.querySelector('[data-sku]').value;
+        const original = row.originalLine;
+        return original?.sku === sku ? {...original, unit: original.unit_code, sale_price: original.unit_price} : items.get(sku);
+    }
+
+    function addItem(original = null) {
         const row = lines.insertRow();
+        row.originalLine = original;
         row.innerHTML = `
             <td><select aria-label="Barang" data-sku required></select></td><td data-unit></td>
             <td class="coa-number" data-stock-available></td>
@@ -317,7 +351,28 @@ function renderPos(view) {
             <td class="coa-number" data-price></td><td class="coa-number" data-cost></td><td class="coa-number" data-subtotal></td>
             <td><button type="button" class="secondary">Hapus baris</button></td>`;
         const control = row.querySelector('select');
-        populateItemOptions(control);
+        populateItemOptions(control, original?.sku, original);
+        if (original) row.querySelector('[data-quantity]').value = String(original.quantity).replace('.', ',');
+        if (editingSale) {
+            const priceInput = document.createElement('input');
+            const costInput = document.createElement('input');
+            priceInput.required = true;
+            for (const [input, target, label] of [[priceInput, 'price', 'Harga jual'], [costInput, 'cost', 'HPP per satuan']]) {
+                input.inputMode = 'decimal';
+                input.setAttribute('aria-label', label);
+                input.addEventListener('input', event => formatIdrInput(event, 9));
+                row.querySelector('[data-' + target + ']').append(input);
+            }
+            const fillPrices = () => {
+                const item = saleItem(row);
+                priceInput.value = item?.sale_price == null ? '' : String(item.sale_price).replace('.', ',');
+                costInput.value = item?.unit_cost == null ? '' : String(wholeRupiah(scaled(item.unit_cost, 2)) / 100n);
+                costInput.dataset.initial = costInput.value;
+                update();
+            };
+            control.addEventListener('change', fillPrices);
+            fillPrices();
+        }
         row.querySelector('button').addEventListener('click', () => { row.remove(); update(); });
         update();
         return control;
@@ -328,28 +383,39 @@ function renderPos(view) {
         let hpp = 0n;
         let insufficientStock = false;
         for (const row of lines.rows) {
-            const item = items.get(row.querySelector('[data-sku]').value);
+            const item = saleItem(row);
             const quantity = scaled(decimalQuantity(row.querySelector('[data-quantity]').value), 3);
             const stock = item && saleStock ? saleStock.get(stockItemKey(item.sku, item.unit)) || '0.000' : null;
             const short = stock !== null && quantity > scaled(stock, 3);
             row.querySelector('[data-stock-available]').textContent = stock === null ? '—' : formatStockQuantity(stock) + (short ? ' · Kurang' : '');
             insufficientStock ||= short;
-            const subtotal = (quantity * scaled(item?.sale_price, 2) + 500n) / 1000n;
-            const cost = (quantity * scaled(item?.unit_cost, 2) + 500n) / 1000n;
+            const price = editingSale ? parseIdrInput(row.querySelector('[data-price] input').value, 9) : item?.sale_price;
+            const enteredCost = editingSale ? editCost(row) : null;
+            const unitCost = enteredCost === null ? item?.unit_cost : String(wholeRupiah(scaled(enteredCost, 2)) / 100n);
+            const subtotal = (quantity * scaled(price, 2) + 500n) / 1000n;
+            const cost = lineHpp(unitCost, quantity);
             row.querySelector('[data-unit]').textContent = item?.unit || '—';
-            row.querySelector('[data-price]').textContent = item ? money(scaled(item.sale_price, 2)) : '—';
-            row.querySelector('[data-cost]').textContent = item?.unit_cost == null ? '—' : money(scaled(item.unit_cost, 2));
+            if (!editingSale) {
+                row.querySelector('[data-price]').textContent = item ? money(scaled(price, 2)) : '—';
+                row.querySelector('[data-cost]').textContent = unitCost == null ? '—' : money(scaled(unitCost, 2));
+            }
             row.querySelector('[data-subtotal]').textContent = item ? money(subtotal) : '—';
             dpp += subtotal;
             hpp += cost;
         }
-        const tax = ((dpp * scaled(data.rate, 6) + 5000000000n) / 10000000000n) * 100n;
+        if (editingSale && !editingSale.lines.length && !lines.rows.length) {
+            dpp = scaled(editingSale.dpp, 2);
+            hpp = wholeRupiah(scaled(editingSale.hpp, 2));
+        }
+        const tax = editingSale && dpp === scaled(editingSale.dpp, 2) ? wholeRupiah(scaled(editingSale.ppn, 2))
+            : ((dpp * scaled(data.rate, 6) + 5000000000n) / 10000000000n) * 100n;
         select('[data-dpp]').textContent = money(dpp);
         select('[data-tax]').textContent = money(tax);
         select('[data-total]').textContent = money(dpp + tax);
         select('[data-hpp]').textContent = money(hpp);
         const customer = data.customers.find(row => row.code === fields.customer_code.value);
-        const allowsCredit = customer && customer.category !== 'UMUM' && Number(customer.credit_allowed);
+        const existingCredit = editingSale?.payment_method === 'KREDIT' && editingSale.customer_code === customer?.code;
+        const allowsCredit = existingCredit || (customer && customer.category !== 'UMUM' && Number(customer.credit_allowed));
         fields.payment_method.options[3].disabled = !allowsCredit;
         if (!allowsCredit && fields.payment_method.value === 'KREDIT') fields.payment_method.value = 'TUNAI';
         const status = data.bill_statuses[fields.payment_method.value];
@@ -357,16 +423,21 @@ function renderPos(view) {
         fields.bill_status.value = status;
         const credit = select('[data-credit]');
         credit.hidden = fields.payment_method.value !== 'KREDIT';
-        if (!credit.hidden) credit.textContent = 'Sisa limit kredit ' + money(scaled(customer.available_credit, 2));
+        if (!credit.hidden) {
+            const open = existingCredit ? scaled(editingSale.open_amount, 2) : 0n;
+            credit.textContent = 'Sisa limit kredit ' + money(scaled(customer.available_credit, 2) + open);
+        }
         const busy = saving || refreshingItems;
-        save.disabled = busy || !saleStock || insufficientStock || !data.customers.length || !items.size || !lines.rows.length;
-        addLine.disabled = busy || lines.rows.length >= Math.min(100, items.size);
+        const noLines = !lines.rows.length && (!editingSale || editingSale.lines.length);
+        save.disabled = busy || noLines || (!editingSale && ((!saleStock && !saleBeforeOpening) || insufficientStock || !items.size));
+        addLine.disabled = busy || !items.size || lines.rows.length >= (editingSale ? 100 : Math.min(100, items.size));
         refreshItems.disabled = busy;
-        itemGrid.hidden = !items.size;
+        itemGrid.hidden = !items.size && !lines.rows.length;
         itemReadiness.textContent = items.size ? '' : missingItemPrices;
         itemReadiness.hidden = Boolean(items.size);
     }
-    function startSale() {
+    function startSale(record = null) {
+        editingSale = record;
         key = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
         form.reset();
         lines.replaceChildren();
@@ -374,11 +445,22 @@ function renderPos(view) {
         fields.unit.value = data.units.some(unit => unit.code === 'UNIT TOKO') ? 'UNIT TOKO' : data.units[0]?.code || '';
         fields.customer_code.value = data.customers.some(customer => customer.code === 'CUST-000') ? 'CUST-000' : '';
         error.textContent = '';
-        saleTitle.textContent = 'Penjualan baru';
+        const payment = record?.bill_payment;
+        select('[data-edit-options]').hidden = !record;
+        select('[data-remove-payment]').hidden = !payment;
+        select('[data-edit-payment]').textContent = payment ? 'Pembayaran tercatat ' + payment.document_number + ' · ' + payment.payment_date : '';
+        saleTitle.textContent = record ? 'Edit penjualan ' + record.document_number : 'Penjualan baru';
+        save.textContent = record ? 'Simpan perubahan' : 'Simpan penjualan';
         success.hidden = true;
         form.hidden = false;
-        if (items.size) addItem();
-        else update();
+        if (record) {
+            for (const field of ['sale_date', 'customer_code', 'sale_type', 'payment_method', 'transaction_description']) {
+                fields[field].value = record[field] ?? '';
+            }
+            fields.unit.value = record.unit_code;
+            record.lines.forEach(line => addItem(line));
+        } else if (items.size) addItem();
+        update();
         if (!saleDialog.open) saleDialog.showModal();
         loadSaleStock(true);
         fields.sale_date.focus();
@@ -412,7 +494,7 @@ function renderPos(view) {
             stockSave.textContent = opening ? 'Simpan saldo awal' : 'Closing stok';
             const note = opening
                 ? 'Masukkan saldo closing hari sebelum tanggal mulai. Kuantitas yang kosong dianggap nol.'
-                : 'Saldo dikunci sampai ' + stockPeriod.closed_through + '. Closing berlaku sampai akhir tanggal yang dipilih.';
+                : 'Closing terakhir sampai ' + stockPeriod.closed_through + '. Penjualan bertanggal mundur memperbarui saldo closing.';
             stockNote.textContent = [message, note].filter(Boolean).join(' ');
             if (opening) {
                 for (const item of stock.items) {
@@ -507,14 +589,14 @@ function renderPos(view) {
         details.replaceChildren();
         sale.lines.forEach(line => cells(details.insertRow(), [line.sku + ' — ' + line.item_name, line.unit_code,
             line.quantity, money(scaled(line.unit_price, 2)), money(scaled(line.line_total, 2)),
-            line.unit_cost == null ? '—' : money(scaled(line.unit_cost, 2)),
-            line.cost_total == null ? '—' : money(scaled(line.cost_total, 2))]));
+            line.unit_cost == null ? '—' : money(wholeRupiah(scaled(line.unit_cost, 2))),
+            line.cost_total == null ? '—' : money(wholeRupiah(scaled(line.cost_total, 2)))]));
         const dpp = scaled(sale.dpp, 2);
         const tax = scaled(sale.ppn, 2);
         select('[data-detail-dpp]').textContent = money(dpp);
-        select('[data-detail-tax]').textContent = money(tax);
+        select('[data-detail-tax]').textContent = money(wholeRupiah(tax));
         select('[data-detail-total]').textContent = money(dpp + tax);
-        select('[data-detail-hpp]').textContent = money(scaled(sale.hpp, 2));
+        select('[data-detail-hpp]').textContent = money(wholeRupiah(scaled(sale.hpp, 2)));
         const journal = select('[data-journal]');
         journal.replaceChildren();
         sale.journal.forEach(line => cells(journal.insertRow(), [line.account_code + ' — ' + line.account_name,
@@ -591,7 +673,7 @@ function renderPos(view) {
             opening = button.disabled = true;
             try {
                 const record = await request('?id=' + encodeURIComponent(sale.id));
-                if (page.isConnected) show(record);
+                if (page.isConnected) await show(record);
             } catch (failure) {
                 feedback.textContent = failure.message;
             } finally {
@@ -611,7 +693,6 @@ function renderPos(view) {
         frame.className = 'pos-coa-dialog-frame';
         frame.setAttribute('sandbox', 'allow-scripts');
         frame.hidden = true;
-        const lastLine = sale.journal.at(-1)?.line_number || '';
         const channel = new MessageChannel();
         coaChannel = channel.port1;
         frame.addEventListener('load', () => {
@@ -634,10 +715,8 @@ function renderPos(view) {
                 const values = new FormData();
                 values.set('action', 'edit_coa');
                 values.set('id', id);
-                values.set('last_line', lastLine);
-                values.set('changes', JSON.stringify(message.changes));
-                values.set('additions', JSON.stringify(message.additions));
-                values.set('deletions', JSON.stringify(message.deletions));
+                values.set('revision', sale.revision);
+                values.set('journal', JSON.stringify(message.lines));
                 values.set('csrf', document.querySelector('.account input[name="csrf"]').value);
                 try {
                     const result = await request('', values);
@@ -655,6 +734,20 @@ function renderPos(view) {
         coaDialog.showModal();
     }
 
+    async function deleteSale(record, id) {
+        const payment = record.bill_payment;
+        const details = payment ? ' Jurnal penjualan dan pembayaran ' + payment.document_number + ' ikut dihapus.'
+            : ' Jurnal dan data terkait ikut dihapus.';
+        if (!window.confirm('Hapus penjualan ' + record.document_number + '?' + details)) return;
+        const values = new FormData();
+        values.set('action', 'delete_sale');
+        values.set('id', id);
+        values.set('revision', record.revision);
+        values.set('csrf', document.querySelector('.account input[name="csrf"]').value);
+        const result = await request('', values);
+        await load(result.message, historyRange, false, historyPage);
+    }
+
     function renderSales(records) {
         const sales = select('[data-sales]');
         sales.replaceChildren();
@@ -664,8 +757,12 @@ function renderPos(view) {
             const actions = row.insertCell();
             actions.append(recordButton(sale, 'Lihat', detail),
                 journalPreviewButton('pos', sale.document_number, [sale.journal_id, sale.collection_journal_id]));
-            if (data.coa_accounts?.length && sale.journal_id) {
-                actions.append(recordButton(sale, 'Edit COA', record => openCoaEditor(record, sale.id)));
+            if (data.can_edit_sales && sale.journal_id) {
+                actions.append(' ', recordButton(sale, 'Edit', record => startSale({...record, id: sale.id})),
+                    ' ', recordButton(sale, 'Hapus', record => deleteSale(record, sale.id)));
+                if (data.coa_accounts.length) {
+                    actions.append(' ', recordButton(sale, 'Edit COA', record => openCoaEditor(record, sale.id)));
+                }
             }
             const dpp = scaled(sale.dpp, 2);
             const tax = scaled(sale.ppn, 2);
@@ -673,7 +770,7 @@ function renderPos(view) {
             cells(row, [sale.document_number, sale.sale_date, typeLabels[sale.sale_type] || sale.sale_type, sale.customer_name,
                 categoryLabels[sale.customer_category] || sale.customer_category || '—', sale.customer_pkp_status || '—',
                 sale.sales_account_code || '—', sale.payment_method, sale.transaction_description || '—',
-                money(dpp), money(tax), money(dpp + tax), money(scaled(sale.hpp, 2)),
+                money(dpp), money(tax), money(scaled(sale.gross, 2)), money(wholeRupiah(scaled(sale.hpp, 2))),
                 account || '—', sale.bill_status, sale.due_date || '—', sale.unit_name || '—']);
             let billLabel = '';
             if (sale.bill_status === 'OPEN') billLabel = 'Terima Piutang';
@@ -712,6 +809,7 @@ function renderPos(view) {
                 if (data.customers.some(customer => customer.code === customerCode)) fields.customer_code.value = customerCode;
                 newSale.disabled = false;
                 manageStock.hidden = !data.can_manage_stock;
+                syncAmounts.hidden = !data.can_edit_sales;
                 update();
             }
             historyRange = { start: result.date_from, end: result.date_to };
@@ -742,6 +840,35 @@ function renderPos(view) {
             }
         }
     }
+    syncAmounts.addEventListener('click', async () => {
+        syncAmounts.disabled = true;
+        try {
+            const impact = await request('?sync_sale_amounts=1');
+            if (!page.isConnected) return;
+            if (!Number(impact.sales)) {
+                feedback.textContent = 'Seluruh penjualan sudah memakai HPP dan PPN yang sesuai.';
+                return;
+            }
+            const payments = Number(impact.payments)
+                ? ' Bruto, neto, dan jurnal ' + impact.payments + ' pembayaran terkait ikut diperbarui.'
+                : '';
+            const summary = impact.sales + ' penjualan akan diperbarui dari seluruh riwayat. HPP akan disinkronkan pada ' +
+                impact.hpp + ' penjualan. PPN dan bruto akan diperbarui pada ' + impact.ppn + ' penjualan.';
+            if (!window.confirm(summary + ' Jurnal dan tagihan terkait ikut disesuaikan.' + payments)) return;
+            const values = new FormData();
+            values.set('action', 'sync_sale_amounts');
+            for (const key of ['sales', 'hpp', 'ppn', 'payments']) values.set(key, impact[key]);
+            values.set('confirm', '1');
+            values.set('csrf', document.querySelector('.account input[name="csrf"]').value);
+            feedback.textContent = 'Menyinkronkan HPP dan PPN penjualan…';
+            const result = await request('', values);
+            await load(result.message, historyRange, false, historyPage);
+        } catch (failure) {
+            feedback.textContent = failure.message;
+        } finally {
+            syncAmounts.disabled = false;
+        }
+    });
     addLine.addEventListener('click', () => addItem().focus());
     refreshItems.addEventListener('click', async () => {
         refreshingItems = true;
@@ -749,8 +876,11 @@ function renderPos(view) {
         try {
             const result = await request('?items_only=1');
             items = new Map(result.items.map(item => [item.sku, item]));
-            for (const control of lines.querySelectorAll('[data-sku]')) populateItemOptions(control, control.value);
-            if (items.size && !lines.rows.length) addItem();
+            for (const row of lines.rows) {
+                const control = row.querySelector('[data-sku]');
+                populateItemOptions(control, control.value, row.originalLine);
+            }
+            if (items.size && !lines.rows.length && !editingSale) addItem();
             error.textContent = items.size ? 'Daftar barang diperbarui. Periksa kembali harga dan rincian.' : '';
             await loadSaleStock(true);
         } catch (failure) {
@@ -820,8 +950,8 @@ function renderPos(view) {
     previous.addEventListener('click', () => { if (!saving) load('', historyRange, true, historyPage - 1); });
     next.addEventListener('click', () => { if (!saving) load('', historyRange, true, historyPage + 1); });
     pageSize.addEventListener('change', () => load('', historyRange, true, 1, pageSize.value));
-    newSale.addEventListener('click', startSale);
-    again.addEventListener('click', startSale);
+    newSale.addEventListener('click', () => startSale());
+    again.addEventListener('click', () => startSale());
     cancelSale.addEventListener('click', () => saleDialog.close());
     done.addEventListener('click', () => saleDialog.close());
     saleDialog.addEventListener('cancel', event => { if (saving && !form.hidden) event.preventDefault(); });
@@ -831,13 +961,27 @@ function renderPos(view) {
         const details = Array.from(lines.rows, row => {
             const sku = row.querySelector('[data-sku]').value;
             const quantity = decimalQuantity(row.querySelector('[data-quantity]').value);
-            return { sku, quantity, revision: String(items.get(sku)?.revision ?? '') };
+            const line = {sku, quantity, revision: String(items.get(sku)?.revision ?? '')};
+            if (editingSale) {
+                const original = row.originalLine;
+                const cost = row.querySelector('[data-cost] input').value.trim();
+                line.line_number = original?.sku === sku ? Number(original.line_number) : 0;
+                line.unit_price = parseIdrInput(row.querySelector('[data-price] input').value, 9);
+                const enteredCost = editCost(row);
+                if (enteredCost !== null || !line.line_number) line.unit_cost = enteredCost ?? cost;
+                if (scaled(line.unit_price, 2) === 0n || (cost && enteredCost === '')) line.invalidPrice = true;
+            }
+            return line;
         });
-        if (!details.length || details.some(line => !line.revision || scaled(line.quantity, 3) === 0n)) {
+        if (details.some(line => !line.sku || (!line.line_number && !line.revision) || scaled(line.quantity, 3) === 0n)) {
             error.textContent = 'Pilih barang dan isi jumlah lebih dari nol dengan maksimal tiga desimal.';
             return;
         }
-        if (new Set(details.map(line => line.sku)).size !== details.length) {
+        if (details.some(line => line.invalidPrice)) {
+            error.textContent = 'Periksa harga jual dan HPP setiap barang.';
+            return;
+        }
+        if (!editingSale && new Set(details.map(line => line.sku)).size !== details.length) {
             error.textContent = 'Setiap barang hanya boleh dipilih satu kali. Gabungkan jumlah pada baris yang sama.';
             return;
         }
@@ -847,7 +991,13 @@ function renderPos(view) {
         }
         const values = new FormData(form);
         values.set('lines', JSON.stringify(details));
-        values.set('request_key', key);
+        if (editingSale) {
+            values.set('action', 'edit_sale');
+            values.set('id', editingSale.id);
+            values.set('revision', editingSale.revision);
+        } else {
+            values.set('request_key', key);
+        }
         values.set('csrf', document.querySelector('.account input[name="csrf"]').value);
         error.textContent = '';
         saving = true;
@@ -856,14 +1006,19 @@ function renderPos(view) {
         try {
             const result = await request('', values);
             if (!page.isConnected) return;
+            const date = values.get('sale_date');
+            const range = date >= historyRange.start && date <= historyRange.end ? historyRange : { start: date, end: date };
+            if (editingSale) {
+                saleDialog.close();
+                await load(result.message, range, false, range === historyRange ? historyPage : 1);
+                return;
+            }
             saleTitle.textContent = 'Penjualan tersimpan';
             saleNumber.textContent = result.document_number;
             again.disabled = true;
             form.hidden = true;
             success.hidden = false;
             saleNumber.parentElement.focus();
-            const date = values.get('sale_date');
-            const range = date >= historyRange.start && date <= historyRange.end ? historyRange : { start: date, end: date };
             await load('', range);
         } catch (failure) {
             error.textContent = failure.message;

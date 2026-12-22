@@ -1,6 +1,15 @@
 <?php
 require_once __DIR__ . '/supplier-payments.php';
 require_once __DIR__ . '/fund-posting.php';
+require_once __DIR__ . '/inventory.php';
+
+function pos_sale_unit_hint($id)
+{
+    $row = query("SELECT COALESCE(j.business_unit_code, 'UNIT TOKO') AS unit_code FROM pos_sales s
+        LEFT JOIN journal_entries j ON j.id = s.journal_id WHERE s.id = ?", array($id))->fields;
+    if (!$row) throw new DomainException('Penjualan sudah dihapus. Muat ulang riwayat.');
+    return $row['unit_code'];
+}
 
 function pos_close_bill($input, $userId, $canSettle)
 {
@@ -27,14 +36,17 @@ function pos_close_bill($input, $userId, $canSettle)
     if (!preg_match('/\A[^\p{C}]{0,80}\z/u', $reference)) {
         throw new InvalidArgumentException('Referensi pembayaran maksimal 80 karakter.');
     }
+    $unit = pos_sale_unit_hint($id);
     $number = '';
-    db_transaction(function () use ($id, $settlement, $date, $account, $intermediary, $reference, $fee, $userId, &$number) {
-        $sale = query('SELECT s.document_number, s.sale_date, s.payment_method, s.customer_code, e.business_unit_code
+    db_transaction(function () use ($id, $unit, $settlement, $date, $account, $intermediary, $reference, $fee, $userId, &$number) {
+        inventory_lock_unit($unit);
+        $sale = query('SELECT s.document_number, s.sale_date, s.payment_method, s.customer_code, COALESCE(e.business_unit_code, ?) AS business_unit_code
             FROM pos_sales s JOIN journal_entries e ON e.id = s.journal_id WHERE s.id = ? FOR UPDATE OF s',
-            array($id))->fields;
+            array('UNIT TOKO', $id))->fields;
         if (!$sale || $sale['payment_method'] !== ($settlement ? 'QRIS' : 'KREDIT')) {
             throw new DomainException('Metode bayar transaksi tidak sesuai dengan aksi.');
         }
+        if ($unit !== $sale['business_unit_code']) throw new DomainException('Unit penjualan sudah berubah. Muat ulang transaksi.');
         if ($date < $sale['sale_date']) throw new InvalidArgumentException('Tanggal pencatatan tidak boleh sebelum tanggal penjualan.');
         if ($settlement) {
             $bill = query("SELECT amount AS gross FROM pos_qris_queue WHERE sale_id = ? AND status = 'PENDING' FOR UPDATE",

@@ -27,6 +27,12 @@ try {
             throw new InvalidArgumentException('Versi data barang tidak valid.');
         }
         $resource = $_POST['resource'] ?? 'item';
+        $action = $_POST['action'] ?? 'save';
+        if ($action === 'delete' && $resource === 'item') {
+            item_delete($_POST['sku'] ?? '', $revision, $user['id']);
+            json_reply(200, array('message' => 'Barang dihapus.'));
+        }
+        if ($action !== 'save') throw new InvalidArgumentException('Aksi Master Barang tidak valid.');
         if ($resource === 'unit') {
             item_unit_save($_POST, $revision, $user['id']);
             json_reply($revision === '' ? 201 : 200, array('message' => 'Data satuan tersimpan.'));
@@ -34,12 +40,19 @@ try {
         if ($resource !== 'item') {
             throw new InvalidArgumentException('Jenis data tidak valid.');
         }
-        item_save(item_validate($_POST), $revision, $user['id']);
-        json_reply($revision === '' ? 201 : 200, array('message' => 'Data barang tersimpan.'));
+        $updateSales = ($_POST['update_sales_hpp'] ?? '') === '1';
+        if ($updateSales && $user['role_code'] !== 'ACCOUNTING') {
+            json_reply(403, array('error' => 'Hanya Accounting yang dapat memperbarui HPP penjualan yang sudah tersimpan.'));
+        }
+        $affected = item_save(item_validate($_POST), $revision, $user['id'], $updateSales);
+        $message = 'Data barang tersimpan.';
+        if ($updateSales) $message .= ' HPP diperbarui pada ' . $affected . ' penjualan tahun buku aktif.';
+        json_reply($revision === '' ? 201 : 200, array('message' => $message));
     }
     session_write_close();
     $rows = array();
-    foreach (query('SELECT i.sku, i.name, u.code AS unit, u.name AS unit_name, i.active, i.revision, i.sale_price, i.unit_cost
+    foreach (query('SELECT i.sku, i.name, u.code AS unit, u.name AS unit_name, i.active, i.revision, i.sale_price, i.unit_cost,
+        (' . item_unused_condition() . ') AS can_delete
         FROM items i INNER JOIN item_units u ON i.unit = u.code ORDER BY i.sku') as $row) {
         $rows[] = $row;
     }
@@ -47,7 +60,7 @@ try {
     foreach (query('SELECT code, name, revision FROM item_units ORDER BY code') as $unit) {
         $units[] = $unit;
     }
-    json_reply(200, array('rows' => $rows, 'units' => $units));
+    json_reply(200, array('rows' => $rows, 'units' => $units, 'can_update_sales_hpp' => $user['role_code'] === 'ACCOUNTING'));
 } catch (InvalidArgumentException $error) {
     json_reply(422, array('error' => $error->getMessage()));
 } catch (DomainException $error) {
