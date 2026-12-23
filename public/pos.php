@@ -130,7 +130,7 @@ try {
     }
     json_reply(200, $result + array('today' => $today, 'rate' => po_ppn_rate(), 'customers' => $customers, 'units' => business_unit_options(),
         'bill_statuses' => pos_initial_bill_statuses(), 'can_settle' => $canSettle, 'can_manage_stock' => $isAccounting,
-        'can_edit_sales' => $isAccounting, 'can_open_journal' => module_allows($user, 'jurnal', $modules),
+        'can_edit_sales' => $isAccounting,
         'coa_accounts' => $isAccounting ? query('SELECT code, name FROM coa_accounts ORDER BY code')->GetArray() : array(),
         'bill_accounts' => po_payment_accounts(), 'items' => pos_sale_items(),
         'qris_intermediary_accounts' => $canSettle ? qris_intermediary_accounts() : array()));

@@ -757,15 +757,6 @@ function renderPos(view) {
             const actions = row.insertCell();
             actions.append(recordButton(sale, 'Lihat', detail),
                 journalPreviewButton('pos', sale.document_number, [sale.journal_id, sale.collection_journal_id]));
-            if (data.can_open_journal && sale.journal_id) {
-                const link = document.createElement('a');
-                link.className = 'secondary coa-download';
-                link.textContent = 'Jurnal Umum';
-                link.href = '#jurnal?' + new URLSearchParams({
-                    date_from: sale.sale_date, date_to: sale.sale_date, source: 'POS', document: sale.document_number
-                });
-                actions.append(' ', link);
-            }
             if (data.can_edit_sales && sale.journal_id) {
                 actions.append(' ', recordButton(sale, 'Edit', record => startSale({...record, id: sale.id})),
                     ' ', recordButton(sale, 'Hapus', record => deleteSale(record, sale.id)));
